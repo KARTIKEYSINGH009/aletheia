@@ -1,16 +1,10 @@
-# Aletheia — AI answer engine, every claim traced to its source
+# Aletheia - AI answer engine, every claim traced to its source
 
 Aletheia (Greek: *unconcealed truth*) is an AI answer engine rebuilt from a
 reverse-engineering of Perplexity's answer pipeline: ask a question, get a
 streamed answer where every claim links to a source that was actually
 fetched in that run.
 
-## Status
-
-- **Phase 1 — reverse-engineering: DONE** (6 Dec 2026, logged-out, REA).
-  Findings in [`PERPLEXITY_PLAN.md`](PERPLEXITY_PLAN.md), raw evidence in
-  `rea-evidence/`.
-- **Phase 2 — build: NOT STARTED.** Starts only on the word `go`.
 
 ## What Phase 1 found (all observed, logged-out)
 
