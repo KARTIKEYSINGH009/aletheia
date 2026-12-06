@@ -1,0 +1,144 @@
+- document:
+  - complementary:
+    - navigation "Sidebar navigation":
+      - link "Perplexity":
+        - /url: /
+      - group "Search sessions":
+        - button "Search sessions"
+      - button "Collapse sidebar"
+      - group "Create":
+        - link "New session":
+          - /url: /
+      - group "Main":
+        - link "Automations":
+          - /url: /automations
+        - link "Artifacts":
+          - /url: /artifacts
+        - link "Plugins":
+          - /url: /plugins
+        - button "More"
+      - region "Teammates":
+        - heading "Teammates" [level=2]:
+          - button "Collapse Teammates" [expanded]: Teammates
+        - status: No teammates to show
+        - text: Hire your first teammate
+        - paragraph: Persistent agents that work for you.
+        - button "Create new teammate"
+        - list "Teammates"
+      - region "Projects":
+        - heading "Projects" [level=2]:
+          - button "Collapse projects" [expanded]: Projects
+        - toolbar "Projects":
+          - button "Create project"
+        - paragraph: No projects
+        - list "Projects"
+      - region "Sessions":
+        - heading "Sessions" [level=2]:
+          - button "Collapse sessions" [expanded]: Sessions
+        - paragraph: No recent sessions
+        - list "Sessions"
+      - button "Sign In":
+        - img
+        - text: Sign In
+      - button "View plans"
+    - separator "Resize sidebar"
+  - main:
+    - button "Back to previous page"
+    - tablist "Answer mode tabs":
+      - tab "Answer" [selected]
+      - tab "Links"
+      - tab "Images"
+    - button "Session options"
+    - button "Share" [disabled]
+    - text: 6:33 AM
+    - button "Edit query"
+    - button "Copy query"
+    - paragraph: What is the boiling point of liquid nitrogen in Kelvin?
+    - button "Finished":
+      - text: Finished
+      - img
+    - paragraph:
+      - text: Liquid nitrogen boils at
+      - strong: 77.4 K
+      - text: at standard atmospheric pressure (1 atm). This is equivalent to
+      - strong: −195.8 °C
+      - text: or
+      - strong: −320.4 °F
+      - text: .
+      - link "Trusted domain trc.nist":
+        - /url: https://trc.nist.gov/cryogenics/aboutCryogenicsII.pdf
+        - img "Trusted domain"
+        - text: trc.nist
+    - heading "Why it matters" [level=2]
+    - paragraph:
+      - text: That extremely low temperature is why liquid nitrogen is widely used as a cryogenic coolant; at room temperature it rapidly boils off as nitrogen gas.
+      - img "Trusted domain"
+      - text: sciencelearn.org +1
+    - list:
+      - listitem:
+        - paragraph:
+          - strong: "Normal boiling point:"
+          - text: 77.4 K
+          - link "Trusted domain trc.nist":
+            - /url: https://trc.nist.gov/cryogenics/aboutCryogenicsII.pdf
+            - img "Trusted domain"
+            - text: trc.nist
+      - listitem:
+        - paragraph:
+          - strong: "Common rounded value:"
+          - text: 77 K
+          - img "Trusted domain"
+          - text: sciencelearn.org +1
+      - listitem:
+        - paragraph:
+          - strong: "Freezing point of nitrogen:"
+          - text: about 63 K
+          - link "Trusted domain vetmed.tamu":
+            - /url: https://vetmed.tamu.edu/peer/wp-content/uploads/sites/72/2020/04/Anything-and-Everything-You-Wanted-to-Know-About-Cryogenics27.doc
+            - img "Trusted domain"
+            - text: vetmed.tamu
+    - button "Copy"
+    - button "Helpful"
+    - button "Not helpful"
+    - button "Fork"
+    - button "10 sources":
+      - img
+      - img
+      - text: 10 sources
+    - button "More actions"
+    - button "What about liquid oxygen and helium"
+    - button "How is liquid nitrogen produced"
+    - button "What is the freezing point of nitrogen"
+    - button "Why does it boil at such a low temp"
+    - button "How do you safely store liquid nitrogen"
+    - button "Hide details"
+    - button "Sources 10":
+      - text: Sources 10
+      - img
+    - button "Scroll to end"
+    - text: Sign in to save your history and access more features
+    - button "Sign in"
+    - button "Dismiss"
+    - textbox "Ask a follow-up":
+      - paragraph
+    - button "Add files, plugins, and more"
+    - button "Search" [pressed]
+    - button "Computer"
+    - button "Model"
+    - button "Dictation"
+    - button "Submit" [disabled]
+  - button "Close"
+  - img "Perplexity"
+  - text: Login or sign up for free Save and sync your searches
+  - button "Continue with Google"
+  - button "Continue with Apple"
+  - textbox "Enter your email"
+  - button "Continue with email" [disabled]
+  - button "Single sign-on (SSO)"
+  - text: By continuing, you agree to the
+  - link "Perplexity Terms of Service":
+    - /url: https://www.perplexity.ai/hub/legal/terms-of-service
+  - text: and
+  - link "Privacy Notice":
+    - /url: https://www.perplexity.ai/hub/legal/privacy-notice
+  - listbox "Typeahead menu"

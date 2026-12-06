@@ -1,0 +1,2 @@
+function e({entryUuid:e,mode:t,variant:n}){return n===`ARTICLE`?`/page/${e}`:t===`COMPUTER`?`/computer/tasks/${e}`:`/search/${e}`}export{e as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/recentThreadLink__v2-3Xm6UED5.js.map

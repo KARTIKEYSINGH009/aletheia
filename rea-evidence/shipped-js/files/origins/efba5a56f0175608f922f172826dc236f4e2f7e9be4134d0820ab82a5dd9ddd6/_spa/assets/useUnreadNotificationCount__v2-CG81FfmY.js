@@ -1,0 +1,2 @@
+import{c as e}from"./react-query__v2-DyY3Z3l7.js";import{V as t}from"./layout-sidebar__v2-DXmFiQ0t.js";var n=({reason:n,enabled:r})=>e(t.getOptions({reason:n},{},{...r===void 0?{}:{enabled:r},meta:{skipPersistence:!0},staleTime:1/0}));export{n as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/useUnreadNotificationCount__v2-CG81FfmY.js.map

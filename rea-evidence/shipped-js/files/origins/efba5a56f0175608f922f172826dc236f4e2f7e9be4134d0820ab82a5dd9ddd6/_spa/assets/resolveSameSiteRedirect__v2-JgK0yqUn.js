@@ -1,0 +1,2 @@
+var e=e=>e===`perplexity.ai`||e.endsWith(`.perplexity.ai`)||e===`perplexity.com`||e.endsWith(`.perplexity.com`);export{e as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/resolveSameSiteRedirect__v2-JgK0yqUn.js.map

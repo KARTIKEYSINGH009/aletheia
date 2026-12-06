@@ -1,0 +1,2 @@
+function e(e){return typeof e==`string`&&e.length>0}function t(t){if(t.kind!==`thread`)return!1;let n=t.thread;return n!=null&&e(n.context_uuid)&&e(n.slug)&&e(n.uuid)}function n(t){if(t.kind!==`thread`)return;let n=t.thread?.context_uuid;return e(n)?n:void 0}export{t as n,n as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/pinnedThreadItem__v2-Bv2N6I7p.js.map

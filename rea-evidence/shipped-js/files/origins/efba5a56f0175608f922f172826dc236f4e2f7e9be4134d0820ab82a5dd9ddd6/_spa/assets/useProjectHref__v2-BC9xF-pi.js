@@ -1,0 +1,2 @@
+import{o as e}from"./rolldown-runtime__v2-C0FnF6B9.js";import{et as t}from"./vendors__v2-BnWQEsEE.js";import{ao as n}from"./spa-metadata__v2-x9xgkjtZ.js";import{P as r}from"./layout-sidebar__v2-DXmFiQ0t.js";var i=e(t(),1);function a(){let e=r({defaultValue:!1});return(0,i.useCallback)(t=>e?n[`/multi/:projectUuid`].href({path:{projectUuid:t}}):n[`/projects/:slug`].href({path:{slug:t}}),[e])}export{a as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/useProjectHref__v2-BC9xF-pi.js.map

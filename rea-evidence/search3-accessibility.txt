@@ -1,0 +1,20 @@
+- document:
+  - complementary:
+    - navigation "Sidebar navigation":
+      - region "Teammates":
+        - status: No teammates to show
+  - dialog "Sign in to continue using Perplexity":
+    - heading [level=2]
+    - text: Sign in to continue using Perplexity
+    - button "Back home"
+    - button "Continue with Google"
+    - button "Continue with Apple"
+    - textbox "Enter your email"
+    - button "Continue with email" [disabled]
+    - button "Single sign-on (SSO)"
+    - text: By continuing, you agree to the
+    - link "Perplexity Terms of Service":
+      - /url: https://www.perplexity.ai/hub/legal/terms-of-service
+    - text: and
+    - link "Privacy Notice":
+      - /url: https://www.perplexity.ai/hub/legal/privacy-notice

@@ -1,0 +1,65 @@
+470 | step=0 | request | request-98 | GET |  | https://www.perplexity.ai/rest/models/config/v2?version=2.18&source=default
+472 | step=0 | request | request-100 | GET |  | https://www.perplexity.ai/rest/user/info?version=2.18&source=default
+518 | step=0 | request | request-146 | GET |  | https://www.perplexity.ai/rest/billing/asi-access-decision?version=2.18&source=default
+519 | step=0 | request | request-147 | GET |  | https://www.perplexity.ai/rest/billing/ubb-config?version=2.18&source=default
+520 | step=0 | request | request-148 | GET |  | https://www.perplexity.ai/rest/academic/check-edu-institution?version=2.18&source=default
+521 | step=0 | request | request-149 | GET |  | https://www.perplexity.ai/rest/visitor/information?version=2.18&source=default
+558 | step=0 | request | request-174 | POST |  | https://www.perplexity.ai/rest/autosuggest/list-autosuggest?version=2.18&source=default
+562 | step=0 | response | request-100 | GET | 200 | https://www.perplexity.ai/rest/user/info?version=2.18&source=default
+564 | step=0 | response | request-98 | GET | 200 | https://www.perplexity.ai/rest/models/config/v2?version=2.18&source=default
+566 | step=0 | response | request-147 | GET | 200 | https://www.perplexity.ai/rest/billing/ubb-config?version=2.18&source=default
+570 | step=0 | response | request-146 | GET | 200 | https://www.perplexity.ai/rest/billing/asi-access-decision?version=2.18&source=default
+572 | step=0 | response | request-149 | GET | 200 | https://www.perplexity.ai/rest/visitor/information?version=2.18&source=default
+576 | step=0 | response | request-148 | GET | 200 | https://www.perplexity.ai/rest/academic/check-edu-institution?version=2.18&source=default
+710 | step=0 | request-finished | request-100 | GET |  | https://www.perplexity.ai/rest/user/info?version=2.18&source=default
+711 | step=0 | request-finished | request-98 | GET |  | https://www.perplexity.ai/rest/models/config/v2?version=2.18&source=default
+712 | step=0 | request-finished | request-147 | GET |  | https://www.perplexity.ai/rest/billing/ubb-config?version=2.18&source=default
+713 | step=0 | request-finished | request-146 | GET |  | https://www.perplexity.ai/rest/billing/asi-access-decision?version=2.18&source=default
+715 | step=0 | request-finished | request-149 | GET |  | https://www.perplexity.ai/rest/visitor/information?version=2.18&source=default
+716 | step=0 | request-finished | request-148 | GET |  | https://www.perplexity.ai/rest/academic/check-edu-institution?version=2.18&source=default
+739 | step=0 | request | request-177 | GET |  | https://www.perplexity.ai/rest/homepage-widgets/upsell?location=homepage&version=2.18&source=default
+871 | step=0 | request | request-179 | GET |  | https://www.perplexity.ai/rest/event/analytics/probe
+876 | step=0 | request | request-184 | GET |  | https://www.perplexity.ai/rest/sources?limit=24&filter_by=connected&use_catalog=true&product_surface=computer&version=2.18&source=default
+877 | step=0 | request | request-185 | GET |  | https://www.perplexity.ai/rest/computer/menu?limit=100&side_chat_available=false&fork_available=true&terminal_available=true&menu_pages_available=true&local_browser_available=false&local_browser_installable=true&version=2.18&source=default
+878 | step=0 | request | request-186 | GET |  | https://www.perplexity.ai/rest/sources?limit=40&group_by_family=true&product_surface=ask&supported_exec_envs=mcp%2Cnative_api&version=2.18&source=default
+891 | step=0 | request | request-199 | GET |  | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+892 | step=0 | request | request-200 | POST |  | https://www.perplexity.ai/rest/event/analytics
+896 | step=0 | response | request-174 | POST | 200 | https://www.perplexity.ai/rest/autosuggest/list-autosuggest?version=2.18&source=default
+898 | step=0 | response | request-177 | GET | 200 | https://www.perplexity.ai/rest/homepage-widgets/upsell?location=homepage&version=2.18&source=default
+928 | step=0 | request-finished | request-174 | POST |  | https://www.perplexity.ai/rest/autosuggest/list-autosuggest?version=2.18&source=default
+929 | step=0 | request-finished | request-177 | GET |  | https://www.perplexity.ai/rest/homepage-widgets/upsell?location=homepage&version=2.18&source=default
+961 | step=0 | request | request-201 | GET |  | https://www.perplexity.ai/rest/sidebar/upsell/?version=2.18&source=default
+962 | step=0 | response | request-179 | GET | 404 | https://www.perplexity.ai/rest/event/analytics/probe
+965 | step=0 | request | request-203 | POST |  | https://www.perplexity.ai/rest/event/analytics
+976 | step=0 | response | request-185 | GET | 200 | https://www.perplexity.ai/rest/computer/menu?limit=100&side_chat_available=false&fork_available=true&terminal_available=true&menu_pages_available=true&local_browser_available=false&local_browser_installable=true&version=2.18&source=default
+978 | step=0 | response | request-184 | GET | 200 | https://www.perplexity.ai/rest/sources?limit=24&filter_by=connected&use_catalog=true&product_surface=computer&version=2.18&source=default
+980 | step=0 | response | request-186 | GET | 200 | https://www.perplexity.ai/rest/sources?limit=40&group_by_family=true&product_surface=ask&supported_exec_envs=mcp%2Cnative_api&version=2.18&source=default
+994 | step=0 | response | request-199 | GET | 200 | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+1000 | step=0 | response | request-200 | POST | 200 | https://www.perplexity.ai/rest/event/analytics
+1002 | step=0 | request-finished | request-200 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1003 | step=0 | response | request-201 | GET | 200 | https://www.perplexity.ai/rest/sidebar/upsell/?version=2.18&source=default
+1027 | step=0 | request-finished | request-185 | GET |  | https://www.perplexity.ai/rest/computer/menu?limit=100&side_chat_available=false&fork_available=true&terminal_available=true&menu_pages_available=true&local_browser_available=false&local_browser_installable=true&version=2.18&source=default
+1028 | step=0 | request-finished | request-184 | GET |  | https://www.perplexity.ai/rest/sources?limit=24&filter_by=connected&use_catalog=true&product_surface=computer&version=2.18&source=default
+1029 | step=0 | request-finished | request-186 | GET |  | https://www.perplexity.ai/rest/sources?limit=40&group_by_family=true&product_surface=ask&supported_exec_envs=mcp%2Cnative_api&version=2.18&source=default
+1035 | step=0 | response | request-203 | POST | 200 | https://www.perplexity.ai/rest/event/analytics
+1037 | step=0 | request-finished | request-203 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1055 | step=0 | request-finished | request-199 | GET |  | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+1061 | step=0 | request-finished | request-201 | GET |  | https://www.perplexity.ai/rest/sidebar/upsell/?version=2.18&source=default
+1068 | step=0 | request | request-218 | GET |  | https://www.perplexity.ai/rest/visitor/advertising-measurement-switches?version=2.18&source=default
+1090 | step=1 | response | request-218 | GET | 200 | https://www.perplexity.ai/rest/visitor/advertising-measurement-switches?version=2.18&source=default
+1092 | step=1 | request | request-222 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1094 | step=1 | request-finished | request-218 | GET |  | https://www.perplexity.ai/rest/visitor/advertising-measurement-switches?version=2.18&source=default
+1100 | step=1 | request | request-224 | GET |  | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+1102 | step=1 | response | request-222 | POST | 200 | https://www.perplexity.ai/rest/event/analytics
+1105 | step=1 | request-finished | request-222 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1108 | step=1 | response | request-224 | GET | 200 | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+1111 | step=1 | request-finished | request-224 | GET |  | https://www.perplexity.ai/rest/visitor/consent-requirement?version=2.18&source=default
+1120 | step=1 | request | request-230 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1153 | step=1 | response | request-230 | POST | 200 | https://www.perplexity.ai/rest/event/analytics
+1155 | step=1 | request-finished | request-230 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1167 | step=2 | request | request-237 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1453 | step=2 | response | request-237 | POST | 200 | https://www.perplexity.ai/rest/event/analytics
+1479 | step=3 | request-finished | request-237 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1556 | step=4 | request | request-524 | POST |  | https://www.perplexity.ai/rest/sse/perplexity_ask
+1557 | step=4 | request | request-525 | POST |  | https://www.perplexity.ai/rest/event/analytics
+1558 | step=4 | request | request-526 | POST |  | https://www.perplexity.ai/rest/event/analytics

@@ -1,0 +1,2 @@
+var e=new Set([`waiting for your response`,`needs input`]);function t(t){return e.has(t?.trim().toLowerCase()??``)}function n(e,n){switch(e?.trim().toLowerCase()){case`blocked`:return`blocked`;case`pending`:return t(n)?`blocked`:`in_progress`;case`completed`:return`completed`;case`sleeping`:return`sleeping`;default:return`unknown`}}export{n,t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/threadStatusSummary__v2-Bb7A7Wc1.js.map

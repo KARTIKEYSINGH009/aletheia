@@ -1,0 +1,118 @@
+[
+    {
+        "tx":  "request-98",
+        "url":  "https://www.perplexity.ai/rest/user/info?version=2.18\u0026source=default",
+        "phase":  "response",
+        "body":  {
+                     "has_non_public_email":  false,
+                     "home_host":  "https://www.perplexity.ai",
+                     "is_enterprise":  false,
+                     "is_gov":  false,
+                     "is_student":  false,
+                     "student_country":  null
+                 }
+    },
+    {
+        "tx":  "request-144",
+        "url":  "https://www.perplexity.ai/rest/billing/asi-access-decision?version=2.18\u0026source=default",
+        "phase":  "response",
+        "body":  {
+                     "can_use_computer":  false,
+                     "can_access_org_credits_page":  false,
+                     "can_enable_topup":  false,
+                     "requires_explicit_resume_after_credit_refill":  false,
+                     "is_out_of_credits":  true,
+                     "is_out_of_budget":  true,
+                     "budget_type":  null,
+                     "denial_reason":  null,
+                     "evaluated_for_user":  false
+                 }
+    },
+    {
+        "tx":  "request-145",
+        "url":  "https://www.perplexity.ai/rest/billing/ubb-config?version=2.18\u0026source=default",
+        "phase":  "response",
+        "body":  {
+                     "consumer":  {
+                                      "credit_balance_threshold_cents":  0,
+                                      "usd_cents_to_credits":  1,
+                                      "auto_refill_threshold_cents":  500,
+                                      "min_refill_cents":  1000,
+                                      "default_refill_cents":  2500,
+                                      "default_spending_limit_cents":  20000,
+                                      "global_spending_cap_cents":  200000,
+                                      "promotional_credit_grant_deadline_unix":  null,
+                                      "promotional_credit_grant_amount_cents":  null,
+                                      "promotional_credit_grant_name":  null,
+                                      "promotional_credit_grant_priority":  null,
+                                      "promotional_credit_grant_expires_in_days":  null,
+                                      "manual_quick_select_amounts_cents":  null
+                                  },
+                     "enterprise_pro":  {
+                                            "credit_balance_threshold_cents":  0,
+                                            "usd_cents_to_credits":  1,
+                                            "auto_refill_threshold_cents":  500,
+                                            "min_refill_cents":  1000,
+                                            "default_refill_cents":  2500,
+                                            "default_spending_limit_cents":  20000,
+                                            "global_spending_cap_cents":  200000,
+                                            "promotional_credit_grant_deadline_unix":  1802822400,
+                                            "promotional_credit_grant_amount_cents":  8000,
+                                            "promotional_credit_grant_name":  "Feb 2026 Enterprise Pro Bonus Credit",
+                                            "promotional_credit_grant_priority":  20,
+                                            "promotional_credit_grant_expires_in_days":  30,
+                                            "manual_quick_select_amounts_cents":  null,
+                                            "pro_plan_monthly_credits":  500,
+                                            "max_plan_monthly_credits":  15000
+                                        },
+                     "enterprise_max":  {
+                                            "credit_balance_threshold_cents":  0,
+                                            "usd_cents_to_credits":  1,
+                                            "auto_refill_threshold_cents":  500,
+                                            "min_refill_cents":  1000,
+                                            "default_refill_cents":  2500,
+                                            "default_spending_limit_cents":  20000,
+                                            "global_spending_cap_cents":  200000,
+                                            "promotional_credit_grant_deadline_unix":  1802822400,
+                                            "promotional_credit_grant_amount_cents":  40000,
+                                            "promotional_credit_grant_name":  "Feb 2026 Enterprise Max Bonus Credit",
+                                            "promotional_credit_grant_priority":  20,
+                                            "promotional_credit_grant_expires_in_days":  30,
+                                            "manual_quick_select_amounts_cents":  null,
+                                            "pro_plan_monthly_credits":  500,
+                                            "max_plan_monthly_credits":  15000
+                                        }
+                 }
+    },
+    {
+        "tx":  "request-146",
+        "url":  "https://www.perplexity.ai/rest/academic/check-edu-institution?version=2.18\u0026source=default",
+        "phase":  "response",
+        "body":  {
+                     "institution":  null
+                 }
+    },
+    {
+        "tx":  "request-147",
+        "url":  "https://www.perplexity.ai/rest/visitor/information?version=2.18\u0026source=default",
+        "phase":  "response",
+        "body":  {
+                     "visitor_queries_past_day":  0
+                 }
+    },
+    {
+        "tx":  "request-171",
+        "url":  "https://www.perplexity.ai/rest/autosuggest/list-autosuggest?version=2.18\u0026source=default",
+        "phase":  "request",
+        "body":  {
+                     "query":  "",
+                     "sources":  [
+                                     "web"
+                                 ],
+                     "attachments":  [
+
+                                     ],
+                     "search_mode":  "search"
+                 }
+    }
+]

@@ -1,0 +1,2 @@
+import{po as e}from"./spa-shell__v2-B1QyjZFL.js";var t=`org_skills_configure`;function n(n,{enabled:r=!0}={}){let{permissions:i,isLoading:a}=e({reason:n,enabled:r});return{canManageOrgPlugins:i.has(t),loading:a}}export{n,t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/useCanManageOrgPlugins__v2-BJfl_3WD.js.map

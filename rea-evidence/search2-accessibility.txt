@@ -1,0 +1,230 @@
+- document:
+  - complementary:
+    - navigation "Sidebar navigation":
+      - link "Perplexity":
+        - /url: /
+      - group "Search sessions":
+        - button "Search sessions"
+      - button "Collapse sidebar"
+      - group "Create":
+        - link "New session":
+          - /url: /
+      - group "Main":
+        - link "Automations":
+          - /url: /automations
+        - link "Artifacts":
+          - /url: /artifacts
+        - link "Plugins":
+          - /url: /plugins
+        - button "More"
+      - region "Teammates":
+        - heading "Teammates" [level=2]:
+          - button "Collapse Teammates" [expanded]: Teammates
+        - status: No teammates to show
+        - text: Hire your first teammate
+        - paragraph: Persistent agents that work for you.
+        - button "Create new teammate"
+        - list "Teammates"
+      - region "Projects":
+        - heading "Projects" [level=2]:
+          - button "Collapse projects" [expanded]: Projects
+        - toolbar "Projects":
+          - button "Create project"
+        - paragraph: No projects
+        - list "Projects"
+      - region "Sessions":
+        - heading "Sessions" [level=2]:
+          - button "Collapse sessions" [expanded]: Sessions
+        - paragraph: No recent sessions
+        - list "Sessions"
+      - button "Sign In":
+        - img
+        - text: Sign In
+      - button "View plans"
+    - separator "Resize sidebar"
+  - main:
+    - button "Back to previous page"
+    - tablist "Answer mode tabs":
+      - tab "Answer" [selected]
+      - tab "Links"
+      - tab "Images"
+    - button "Session options"
+    - button "Share" [disabled]
+    - text: 6:37 AM
+    - button "Edit query"
+    - button "Copy query"
+    - paragraph: Latest major developments in fusion energy 2026
+    - button "Finished 1s":
+      - text: Finished 1s
+      - img
+    - paragraph:
+      - text: Fusion energy in 2026 has shifted from isolated scientific records toward
+      - strong: industrialization, public-private funding, and plans for first power plants
+      - text: . The biggest developments are ITER’s accelerating assembly, Europe’s first dedicated fusion strategy, record investment, and notable progress by private magnetic-confinement companies.
+      - img "Trusted domain"
+      - text: iaea +2
+    - heading "ITER reaches core-assembly milestones" [level=2]
+    - paragraph:
+      - text: ITER, the international tokamak under construction in France, has moved into a major assembly phase. By late November 2026, seven of its nine vacuum-vessel sector modules were installed, and the final ninth sector had arrived in October—meaning all major core components, including the vacuum vessel, superconducting magnets, and cryostat sections, are now on site.
+      - img "Trusted domain"
+      - text: iter +2
+    - paragraph:
+      - text: "This does not mean ITER is operating: in-vessel components, plant systems, and extensive integration work remain. But the delivery and installation milestones indicate that the project has entered its most consequential construction stage."
+      - img "Trusted domain"
+      - text: iter +1
+    - heading "Europe launches a fusion strategy" [level=2]
+    - paragraph:
+      - text: On December 2, 2026, the European Commission unveiled its
+      - strong: first EU Fusion Strategy
+      - text: ", explicitly aimed at accelerating commercial fusion and enabling the first fusion power plants in the EU. It proposes a full enabling framework by 2034, including a route from research through pilot plants to commercially viable electricity-producing facilities."
+      - img "Trusted domain"
+      - text: research-and-innovation.ec.europa +2
+    - paragraph:
+      - text: The strategy also includes a public-private partnership for fusion, with industry-led calls beginning in early 2027, and emphasizes tritium production and qualification of commercial-scale components in reactor-relevant environments.
+      - img "Trusted domain"
+      - text: research-and-innovation.ec.europa +1
+    - heading "Investment and industrial supply chains grow" [level=2]
+    - paragraph:
+      - text: The IAEA’s
+      - emphasis: World Fusion Outlook 2026
+      - text: reports that annual fusion investment was projected to reach a record
+      - strong: US$7.6 billion
+      - text: if 2026’s pace continued. It characterizes the field as moving from experimental machines toward integrated facilities and industrial power-plant programs, with a global supply chain beginning to form.
+      - link "Trusted domain iaea":
+        - /url: https://www.iaea.org/newscenter/news/world-fusion-outlook-2026-ai-the-us-80-billion-financing-challenge-and-future-deployment-scenarios
+        - img "Trusted domain"
+        - text: iaea
+    - paragraph:
+      - text: Major private funding rounds reported during 2026 included Commonwealth Fusion Systems ($863 million), Proxima Fusion ($518 million), Helion Energy ($465 million), and Inertia Enterprises ($450 million). The UK’s STEP program also opened procurements for up to £115 million in engineering contracts for design, integration, testing, and control of key plant systems.
+      - img "Trusted domain"
+      - text: interestingengineering +1
+    - heading "Private fusion progress" [level=2]
+    - paragraph: "Several private developers reported technical advances in 2026:"
+    - table:
+      - rowgroup:
+        - row "Developer / program 2026 development Why it matters":
+          - columnheader "Developer / program"
+          - columnheader "2026 development"
+          - columnheader "Why it matters"
+      - rowgroup:
+        - 'row "Commonwealth Fusion Systems Its high-field tokamak demonstrator, SPARC, was reported to be nearing completion. Global Fusion Energy in 2026: Key Players, Progress and Challenges SPARC is intended to demonstrate net-energy-relevant fusion performance using high-temperature superconducting magnets."':
+          - cell "Commonwealth Fusion Systems"
+          - 'cell "Its high-field tokamak demonstrator, SPARC, was reported to be nearing completion. Global Fusion Energy in 2026: Key Players, Progress and Challenges"':
+            - text: Its high-field tokamak demonstrator, SPARC, was reported to be nearing completion.
+            - link "greenrecruitmentcompany":
+              - /url: https://www.greenrecruitmentcompany.com/blog/2026/11/global-fusion-energy-2026-key-players-progress-challenges
+          - cell "SPARC is intended to demonstrate net-energy-relevant fusion performance using high-temperature superconducting magnets."
+        - row "Proxima Fusion German firms completed the first radial plate for its Stellarator Model Coil. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa It advances the industrial manufacturing base for stellarator-based fusion.":
+          - cell "Proxima Fusion"
+          - cell "German firms completed the first radial plate for its Stellarator Model Coil. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa":
+            - text: German firms completed the first radial plate for its Stellarator Model Coil.
+            - link "Trusted domain interestingengineering":
+              - /url: https://interestingengineering.com/energy/us-firm-record-fusion-milestone
+              - img "Trusted domain"
+              - text: interestingengineering
+          - cell "It advances the industrial manufacturing base for stellarator-based fusion."
+        - row "Pacific Fusion New Mexico approved the radioactive-materials license for its Albuquerque research and manufacturing campus. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa It enables operation of a pulsed magnetic fusion machine and builds out a U.S. fusion industrial site.":
+          - cell "Pacific Fusion"
+          - cell "New Mexico approved the radioactive-materials license for its Albuquerque research and manufacturing campus. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa":
+            - text: New Mexico approved the radioactive-materials license for its Albuquerque research and manufacturing campus.
+            - link "Trusted domain interestingengineering":
+              - /url: https://interestingengineering.com/energy/us-firm-record-fusion-milestone
+              - img "Trusted domain"
+              - text: interestingengineering
+          - cell "It enables operation of a pulsed magnetic fusion machine and builds out a U.S. fusion industrial site."
+        - row "Z-pinch developers A U.S. company reported a record plasma pressure of 2.4 GPa in sheared-flow-stabilized Z-pinch experiments. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa It is an important step for an alternative, compact confinement approach, though commercial viability remains unproven.":
+          - cell "Z-pinch developers"
+          - cell "A U.S. company reported a record plasma pressure of 2.4 GPa in sheared-flow-stabilized Z-pinch experiments. US firm achieves record fusion milestones, records plasma pressure of 2.4 GPa":
+            - text: A U.S. company reported a record plasma pressure of 2.4 GPa in sheared-flow-stabilized Z-pinch experiments.
+            - link "Trusted domain interestingengineering":
+              - /url: https://interestingengineering.com/energy/us-firm-record-fusion-milestone
+              - img "Trusted domain"
+              - text: interestingengineering
+          - cell "It is an important step for an alternative, compact confinement approach, though commercial viability remains unproven."
+    - heading "Scientific advances" [level=2]
+    - paragraph:
+      - text: Research in 2026 also focused on making magnetic confinement more efficient and controllable. Princeton Plasma Physics Laboratory reported an approach that evaluates multiple key physical processes together, potentially improving the path to ignition in tokamaks and stellarators.
+      - link "sciencedaily":
+        - /url: https://www.sciencedaily.com/releases////2026/10/261008005242.htm
+    - paragraph:
+      - text: China’s EAST tokamak was reported to have pushed plasma density 65% beyond a long-standing limit in January 2026, a result relevant to sustaining denser, higher-performance plasmas. These are research advances—not demonstrations of a commercial power plant—but they address core obstacles such as plasma stability, confinement, and energy gain.
+      - link "Trusted domain yahoo":
+        - /url: https://www.yahoo.com/news/science/articles/chinas-artificial-sun-pushes-plasma-014100755.html
+        - img "Trusted domain"
+        - text: yahoo
+    - heading "What remains unresolved" [level=2]
+    - paragraph: "Fusion still faces major gaps between laboratory success and grid-scale electricity:"
+    - list:
+      - listitem:
+        - paragraph:
+          - strong: "Net electricity at plant scale:"
+          - text: Demonstrating fusion reactions or plasma performance is different from operating a reliable power station that exports more electricity than it consumes overall.
+      - listitem:
+        - paragraph:
+          - strong: "Tritium fuel supply:"
+          - text: Future deuterium-tritium plants need a practical tritium breeding and fuel-cycle system; the EU strategy specifically identifies tritium production as a pilot-plant objective.
+          - link "Trusted domain research-and-innovation.ec.europa":
+            - /url: https://research-and-innovation.ec.europa.eu/document/download/b57f60e6-bd54-4708-868c-41d5dd2a7824_en?filename=com_2026_1170_1_en_act.pdf
+            - img "Trusted domain"
+            - text: research-and-innovation.ec.europa
+      - listitem:
+        - paragraph:
+          - strong: "Materials and maintenance:"
+          - text: Reactor components must endure intense neutron bombardment, heat, and repeated operation.
+      - listitem:
+        - paragraph:
+          - strong: "Cost and regulation:"
+          - text: The IAEA highlights financing for first-of-a-kind plants and emerging regulatory frameworks as decisive factors for deployment.
+          - link "Trusted domain iaea":
+            - /url: https://www.iaea.org/newscenter/news/world-fusion-outlook-2026-ai-the-us-80-billion-financing-challenge-and-future-deployment-scenarios
+            - img "Trusted domain"
+            - text: iaea
+    - paragraph:
+      - text: "The practical takeaway: 2026’s developments make fusion look more like an emerging industry than a purely scientific research program, but no commercial fusion power plant has yet been demonstrated. The next major test will be whether leading machines—especially SPARC, ITER, and planned pilot plants—can convert assembly and experimental progress into sustained, economically credible electricity generation."
+      - img "Trusted domain"
+      - text: iaea +2
+    - button "Copy"
+    - button "Helpful"
+    - button "Not helpful"
+    - button "Fork"
+    - button "25 sources":
+      - img
+      - img
+      - text: 25 sources
+    - button "More actions"
+    - button "Tell me more about the EU Fusion Strategy"
+    - button "What are the latest updates on the ITER reactor"
+    - button "How is private fusion funding changing in 2026"
+    - button "What breakthrough did China's EAST reactor achieve"
+    - button "Show me details on the PPPL ignition shortcut"
+    - button "Hide details"
+    - button "Sources 25":
+      - text: Sources 25
+      - img
+    - button "Scroll to end"
+    - text: Sign in to save your history and access more features
+    - button "Sign in"
+    - button "Dismiss"
+    - textbox "Ask a follow-up":
+      - paragraph
+    - button "Add files, plugins, and more"
+    - button "Search" [pressed]
+    - button "Computer"
+    - button "Model"
+    - button "Dictation"
+    - button "Submit" [disabled]
+  - button "Close"
+  - img "Perplexity"
+  - text: Login or sign up for free Save and sync your searches
+  - button "Continue with Google"
+  - button "Continue with Apple"
+  - textbox "Enter your email"
+  - button "Continue with email" [disabled]
+  - button "Single sign-on (SSO)"
+  - text: By continuing, you agree to the
+  - link "Perplexity Terms of Service":
+    - /url: https://www.perplexity.ai/hub/legal/terms-of-service
+  - text: and
+  - link "Privacy Notice":
+    - /url: https://www.perplexity.ai/hub/legal/privacy-notice
+  - listbox "Typeahead menu"

@@ -1,0 +1,2 @@
+import{Gt as e}from"./platform-core__v2-DOoacvkm.js";import{s as t}from"./react-query__v2-DyY3Z3l7.js";var n=async(t,n)=>{let{data:r,error:i}=await e.GET(`/api/auth/phone-verification/status`,t);if(i)throw i;return r},r={getKey:e=>t.makeEphemeralQueryKey(`/api/auth/phone-verification/status`),getOptions:({reason:e},t,i)=>({queryKey:r.getKey(t),queryFn:()=>n(e,t),...i})};export{r as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/phoneVerificationStatusQuery__v2-E_EGkfhe.js.map

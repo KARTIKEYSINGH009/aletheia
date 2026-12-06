@@ -1,0 +1,2 @@
+import{Ao as e,po as t}from"./spa-shell__v2-B1QyjZFL.js";var n=()=>{let n=`use-api-group-settings-enabled`,{isLoading:r,isEnterprise:i}=e({reason:n}),{permissions:a,isLoading:o}=t({reason:n,enabled:i});if(!i)return{loading:r,value:!r};let s=r||o;return{loading:s,value:!s&&a.has(`org_api_access`)}};export{n as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/useAPIGroupSettingsEnabled__v2-BroOqJo6.js.map

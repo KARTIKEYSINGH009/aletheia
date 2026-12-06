@@ -1,0 +1,2 @@
+import{Kr as e,Ur as t}from"./spa-metadata__v2-x9xgkjtZ.js";function n({queryClient:n,allowPersist:r,slugOrUUID:i,locationHash:a=``,reason:o,lifecycle:s}){let c=e(a),l=t(i,c.paginationEnabled,c.paginateFromLatest),u=performance.now();return{queryClient:n,allowPersist:r,slugOrUUID:i,...c,reason:o,isSidecar:!1,lifecycle:{...s,onFirstPageResponse:e=>{e&&n.setQueryData(l,{startedAt:u,resolvedAt:performance.now()}),s?.onFirstPageResponse?.(e)}}}}export{n as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/threadEntriesPreload__v2-DtR_j2GP.js.map

@@ -1,0 +1,2 @@
+import{o as e}from"./rolldown-runtime__v2-C0FnF6B9.js";import{et as t}from"./vendors__v2-BnWQEsEE.js";var n=e(t(),1),r=(0,n.createContext)(void 0);function i(){return(0,n.useContext)(r)}export{i as n,r as t};
+//# sourceMappingURL=https://pplx-static-sourcemaps.perplexity.ai/_spa/assets/SharedThreadCreateSpaceContext__v2-DBC9HASZ.js.map
