@@ -46,9 +46,27 @@ in that run — if search returns nothing usable, the UI says so instead
 of fabricating citations. Professional UI only: no gradients,
 glassmorphism, glow, neon, or emojis.
 
+## Phase 2 built
+
+Next.js 16 + TypeScript + Tailwind, in `src/`. `POST /api/ask` streams
+`query_rewrite → sources → delta → followups → done`. Search is
+DuckDuckGo Lite first, with optional Tavily, Serper, or Brave if keys
+are set. Default model is Groq `openai/gpt-oss-20b`. No Gemini, no
+login, no database.
+
+## Run locally
+
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and set `GROQ_API_KEY` to your
+   free Groq key from console.groq.com/keys. `GROQ_MODEL` is
+   `openai/gpt-oss-20b`. OpenRouter, Tavily, Serper, and Brave keys
+   are optional, leave them blank if you do not have them.
+3. `npm run dev`
+
 ## Repo layout
 
 - `PERPLEXITY_PLAN.md` — full Phase 1 findings + Phase 2 blueprint
 - `rea-evidence/` — REA evidence bundles, DOM/accessibility captures,
   decoded REST payloads, shipped JS
+- `src/` — Next.js app, `POST /api/ask`, search, LLM, citations
 - `README.md` — this file
