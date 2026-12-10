@@ -23,9 +23,20 @@ export interface AskRequestBody {
   history?: HistoryMessage[];
   model?: string;
   mode?: AskMode;
+  /**
+   * Bring-your-own API key, supplied by the browser for the provider named
+   * in `model`. Stored in browser localStorage only, never logged, never
+   * persisted server-side. Takes precedence over the matching env key.
+   */
+  byoKey?: string;
 }
 
-export type ModelProvider = 'groq' | 'openrouter' | 'extractive';
+export type ModelProvider = 'groq' | 'openrouter' | 'anthropic' | 'llama' | 'extractive';
+
+/** Providers a user can bring their own key for. */
+export type ByoProvider = 'groq' | 'openrouter' | 'anthropic' | 'llama';
+
+export const BYO_PROVIDERS: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
 
 export interface ModelOption {
   id: string;
@@ -37,6 +48,8 @@ export interface ModelOption {
 export interface ModelsConfigResponse {
   hasGroqKey: boolean;
   hasOpenRouterKey: boolean;
+  hasAnthropicKey: boolean;
+  hasLlamaKey: boolean;
   defaultModel: string;
   models: ModelOption[];
 }

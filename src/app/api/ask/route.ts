@@ -68,14 +68,19 @@ export async function POST(request: NextRequest) {
   const wantsExtractive =
     body.mode === 'extractive' || requestedModel === 'extractive:live';
 
-  const provider = wantsExtractive ? null : resolveProvider(requestedModel);
+  // Bring-your-own key from the browser. Never logged, never stored.
+  // Takes precedence over the matching server env key for this request only.
+  const byoKey =
+    typeof body.byoKey === 'string' ? body.byoKey.trim().slice(0, 512) : '';
 
-  // Fail closed when LLM mode is requested and neither GROQ_API_KEY nor OPENROUTER_API_KEY is configured
+  const provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey);
+
+  // Fail closed when LLM mode is requested and no key is available anywhere
   if (!wantsExtractive && !provider) {
     return Response.json(
       {
         error:
-          'No LLM API key is configured on the server. Set GROQ_API_KEY or OPENROUTER_API_KEY in .env.local for LLM synthesis, or run clearly labelled extractive mode using live web sources.',
+          'No LLM API key is available. Add your own key in the "Your API key" settings (Groq, OpenRouter, Anthropic, or Llama API), or set GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, or LLAMA_API_KEY on the server — or run clearly labelled extractive mode using live web sources.',
         code: 'MISSING_API_KEY',
         canUseExtractive: true,
       },

@@ -13,6 +13,9 @@ interface AskBoxProps {
   onSubmit: (query: string) => void;
   onStop?: () => void;
   placeholder?: string;
+  /** Where the key for the selected model comes from. */
+  keySource?: 'yours' | 'server' | 'none';
+  onOpenKeySettings?: () => void;
 }
 
 export function AskBox({
@@ -24,6 +27,8 @@ export function AskBox({
   onSubmit,
   onStop,
   placeholder,
+  keySource = 'none',
+  onOpenKeySettings,
 }: AskBoxProps) {
   const [value, setValue] = useState('');
 
@@ -77,7 +82,7 @@ export function AskBox({
           isHome ? 'mt-2 border-t border-[#E2E8F0] pt-2.5' : 'mt-1.5 pt-1'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <label
             htmlFor={`model-select-${variant}`}
             className="text-[11.5px] font-medium text-[#64748B] whitespace-nowrap"
@@ -89,7 +94,7 @@ export function AskBox({
             value={selectedModel}
             onChange={(e) => onModelChange(e.target.value)}
             disabled={isStreaming}
-            className="max-w-[270px] truncate rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11.5px] text-[#0F172A] focus:border-[#0F766E] focus:outline-none disabled:opacity-60"
+            className="max-w-[170px] truncate rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11.5px] text-[#0F172A] focus:border-[#0F766E] focus:outline-none disabled:opacity-60 min-[420px]:max-w-[270px]"
           >
             {models.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -98,6 +103,50 @@ export function AskBox({
               </option>
             ))}
           </select>
+          {selectedModel !== 'extractive:live' && (
+            <span
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium ${
+                keySource === 'yours'
+                  ? 'text-[#0F766E]'
+                  : keySource === 'server'
+                    ? 'text-[#64748B]'
+                    : 'text-[#B45309]'
+              }`}
+              title={
+                keySource === 'yours'
+                  ? 'Using your own API key, stored in this browser'
+                  : keySource === 'server'
+                    ? 'Using the server API key'
+                    : 'No API key for this provider'
+              }
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  keySource === 'yours'
+                    ? 'bg-[#0F766E]'
+                    : keySource === 'server'
+                      ? 'bg-[#94A3B8]'
+                      : 'bg-[#D97706]'
+                }`}
+              />
+              {keySource === 'yours'
+                ? 'Your key'
+                : keySource === 'server'
+                  ? 'Server key'
+                  : 'No key'}
+            </span>
+          )}
+          {selectedModel !== 'extractive:live' &&
+            keySource === 'none' &&
+            onOpenKeySettings && (
+              <button
+                type="button"
+                onClick={onOpenKeySettings}
+                className="whitespace-nowrap text-[11.5px] font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+              >
+                Add your key
+              </button>
+            )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

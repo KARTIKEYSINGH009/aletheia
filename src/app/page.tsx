@@ -1,14 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Clock, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Clock, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
+import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { AskBox } from '@/components/AskBox';
 import { FollowUps } from '@/components/FollowUps';
 import { PipelineStatus } from '@/components/PipelineStatus';
 import { SourcesSidebar } from '@/components/SourcesSidebar';
 import type {
   AskMode,
+  ByoProvider,
   FeedbackVote,
   HistoryMessage,
   ModelOption,
@@ -20,6 +22,8 @@ import type {
 
 const STORAGE_KEY = 'aletheia.threads.v1';
 const MODEL_STORAGE_KEY = 'aletheia.model.v1';
+/** Bring-your-own API keys, stored in browser localStorage only. */
+const BYO_KEYS_STORAGE_KEY = 'aletheia.byo-keys.v1';
 
 const FALLBACK_MODELS: ModelOption[] = [
   {
@@ -47,12 +51,73 @@ const FALLBACK_MODELS: ModelOption[] = [
     available: false,
   },
   {
+    id: 'anthropic:claude-sonnet-5-5',
+    label: 'Anthropic / claude-sonnet-5-5',
+    provider: 'anthropic',
+    available: false,
+  },
+  {
+    id: 'anthropic:claude-opus-5-5',
+    label: 'Anthropic / claude-opus-5-5',
+    provider: 'anthropic',
+    available: false,
+  },
+  {
+    id: 'anthropic:claude-haiku-4-5',
+    label: 'Anthropic / claude-haiku-4-5',
+    provider: 'anthropic',
+    available: false,
+  },
+  {
+    id: 'llama:Llama-4-Maverick-17B-128E-Instruct-FP8',
+    label: 'Llama API / Llama-4-Maverick-17B-128E-Instruct-FP8',
+    provider: 'llama',
+    available: false,
+  },
+  {
+    id: 'llama:Llama-4-Scout-8B-64E-Instruct-FP8',
+    label: 'Llama API / Llama-4-Scout-8B-64E-Instruct-FP8',
+    provider: 'llama',
+    available: false,
+  },
+  {
     id: 'extractive:live',
     label: 'Extractive (Live Web Sources, No LLM)',
     provider: 'extractive',
     available: true,
   },
 ];
+
+function providerOfModel(modelId: string): ByoProvider | 'extractive' | null {
+  if (modelId.startsWith('groq:')) return 'groq';
+  if (modelId.startsWith('openrouter:')) return 'openrouter';
+  if (modelId.startsWith('anthropic:')) return 'anthropic';
+  if (modelId.startsWith('llama:')) return 'llama';
+  if (modelId.startsWith('extractive:')) return 'extractive';
+  return null;
+}
+
+function loadByoKeys(): Partial<Record<ByoProvider, string>> {
+  try {
+    const raw = localStorage.getItem(BYO_KEYS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Partial<Record<ByoProvider, string>> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (
+        (key === 'groq' || key === 'openrouter' || key === 'anthropic' || key === 'llama') &&
+        typeof value === 'string' &&
+        value.trim().length >= 10
+      ) {
+        out[key as ByoProvider] = value.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 const EXAMPLE_QUESTIONS = [
   'What is the boiling point of liquid nitrogen in Kelvin?',
@@ -91,6 +156,8 @@ export default function HomePage() {
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [storageReady, setStorageReady] = useState<boolean>(false);
+  const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -108,6 +175,7 @@ export default function HomePage() {
       if (savedModel) {
         setSelectedModel(savedModel);
       }
+      setByoKeys(loadByoKeys());
     } catch {
       // Ignore corrupt localStorage state
     } finally {
@@ -119,7 +187,11 @@ export default function HomePage() {
       .then((data: ModelsConfigResponse | null) => {
         if (!data || !Array.isArray(data.models)) return;
         setModels(data.models);
-        const anyKey = data.hasGroqKey || data.hasOpenRouterKey;
+        const anyKey =
+          data.hasGroqKey ||
+          data.hasOpenRouterKey ||
+          data.hasAnthropicKey ||
+          data.hasLlamaKey;
         setHasLlmKey(anyKey);
         setSelectedModel((prev) => {
           const exists = data.models.some((m) => m.id === prev);
@@ -130,6 +202,56 @@ export default function HomePage() {
         // Keep fallback options
       });
   }, []);
+
+  // Persist BYO keys to localStorage (browser only, never sent to the server except per-request)
+  useEffect(() => {
+    if (!storageReady) return;
+    try {
+      localStorage.setItem(BYO_KEYS_STORAGE_KEY, JSON.stringify(byoKeys));
+    } catch {
+      // Ignore quota exceeded errors
+    }
+  }, [byoKeys, storageReady]);
+
+  const handleSaveByoKey = useCallback((provider: ByoProvider, key: string) => {
+    setByoKeys((prev) => ({ ...prev, [provider]: key }));
+  }, []);
+
+  const handleRemoveByoKey = useCallback((provider: ByoProvider) => {
+    setByoKeys((prev) => {
+      const next = { ...prev };
+      delete next[provider];
+      return next;
+    });
+  }, []);
+
+  const hasAnyByoKey = useMemo(
+    () => Object.values(byoKeys).some((k) => Boolean(k)),
+    [byoKeys]
+  );
+
+  /** Models with availability merged from server keys and the user's own keys. */
+  const effectiveModels = useMemo(
+    () =>
+      models.map((m) => {
+        const provider = providerOfModel(m.id);
+        const byoAvailable =
+          provider !== null && provider !== 'extractive'
+            ? Boolean(byoKeys[provider])
+            : false;
+        return { ...m, available: m.available || byoAvailable };
+      }),
+    [models, byoKeys]
+  );
+
+  /** Where the key for the currently selected model comes from. */
+  const selectedKeySource: 'yours' | 'server' | 'none' = useMemo(() => {
+    const provider = providerOfModel(selectedModel);
+    if (provider === 'extractive' || provider === null) return 'none';
+    if (byoKeys[provider]) return 'yours';
+    const opt = models.find((m) => m.id === selectedModel);
+    return opt?.available ? 'server' : 'none';
+  }, [selectedModel, byoKeys, models]);
 
   // Persist threads to localStorage
   useEffect(() => {
@@ -262,6 +384,12 @@ export default function HomePage() {
       let firstTokenRecorded = false;
 
       try {
+        const selectedProvider = providerOfModel(selectedModel);
+        const byoKeyForRequest =
+          selectedProvider !== null && selectedProvider !== 'extractive'
+            ? byoKeys[selectedProvider]
+            : undefined;
+
         const response = await fetch('/api/ask', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -271,6 +399,7 @@ export default function HomePage() {
             history,
             model: mode === 'extractive' ? 'extractive:live' : selectedModel,
             mode,
+            ...(byoKeyForRequest ? { byoKey: byoKeyForRequest } : {}),
           }),
           signal: controller.signal,
         });
@@ -439,7 +568,7 @@ export default function HomePage() {
         setIsStreaming(false);
       }
     },
-    [activeThread, activeThreadId, isStreaming, selectedModel, updateTurn]
+    [activeThread, activeThreadId, byoKeys, isStreaming, selectedModel, updateTurn]
   );
 
   const handleNewThread = () => {
@@ -501,6 +630,21 @@ export default function HomePage() {
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#334155] whitespace-nowrap transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            title="Use your own API key (stored only in this browser)"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Your API key</span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                hasAnyByoKey ? 'bg-[#0F766E]' : 'bg-[#CBD5E1]'
+              }`}
+              title={hasAnyByoKey ? 'Your key is saved' : 'No key saved yet'}
+            />
+          </button>
           {activeThread && (
             <>
               <button
@@ -528,6 +672,14 @@ export default function HomePage() {
         </div>
       </header>
 
+      <ApiKeySettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        byoKeys={byoKeys}
+        onSave={handleSaveByoKey}
+        onRemove={handleRemoveByoKey}
+      />
+
       {/* Main Content */}
       {!activeThread ? (
         <main className="mx-auto flex w-full max-w-[740px] flex-1 flex-col justify-center px-4 py-12">
@@ -542,20 +694,27 @@ export default function HomePage() {
 
           <AskBox
             variant="home"
-            models={models}
+            models={effectiveModels}
             selectedModel={selectedModel}
             onModelChange={handleModelChange}
             isStreaming={isStreaming}
             onSubmit={(q) => submitQuestion(q)}
+            keySource={selectedKeySource}
+            onOpenKeySettings={() => setSettingsOpen(true)}
           />
 
-          {hasLlmKey === false && (
+          {hasLlmKey === false && !hasAnyByoKey && (
             <div className="mt-3 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12.5px] leading-relaxed text-[#92400E]">
-              <span className="font-semibold">No LLM key detected on server:</span>{' '}
-              Set <code className="font-mono text-[11.5px]">GROQ_API_KEY</code> or{' '}
-              <code className="font-mono text-[11.5px]">OPENROUTER_API_KEY</code> in{' '}
-              <code className="font-mono text-[11.5px]">.env.local</code> for LLM
-              synthesis, or select{' '}
+              <span className="font-semibold">No LLM key detected:</span>{' '}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="font-medium underline hover:text-[#78350F]"
+              >
+                Add your own API key
+              </button>{' '}
+              (Groq, OpenRouter, Anthropic, or Llama API) for LLM synthesis, or
+              select{' '}
               <button
                 type="button"
                 onClick={() => handleModelChange('extractive:live')}
@@ -763,12 +922,14 @@ export default function HomePage() {
               <div className="mx-auto max-w-[780px]">
                 <AskBox
                   variant="followup"
-                  models={models}
+                  models={effectiveModels}
                   selectedModel={selectedModel}
                   onModelChange={handleModelChange}
                   isStreaming={isStreaming}
                   onSubmit={(q) => submitQuestion(q)}
                   onStop={stopActiveStream}
+                  keySource={selectedKeySource}
+                  onOpenKeySettings={() => setSettingsOpen(true)}
                 />
               </div>
             </div>
