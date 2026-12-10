@@ -73,6 +73,12 @@ export async function POST(request: NextRequest) {
   const byoKey =
     typeof body.byoKey === 'string' ? body.byoKey.trim().slice(0, 512) : '';
 
+  // Bring-your-own Tavily search key. Same handling: request only, never stored.
+  const byoTavilyKey =
+    typeof body.byoTavilyKey === 'string'
+      ? body.byoTavilyKey.trim().slice(0, 512)
+      : '';
+
   const provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey);
 
   // Fail closed when LLM mode is requested and no key is available anywhere
@@ -80,7 +86,7 @@ export async function POST(request: NextRequest) {
     return Response.json(
       {
         error:
-          'No LLM API key is available. Add your own key in the "Your API key" settings (Groq, OpenRouter, Anthropic, or Llama API), or set GROQ_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, or LLAMA_API_KEY on the server — or run clearly labelled extractive mode using live web sources.',
+          'No LLM API key is available. Aletheia runs on your own keys — add one in the "Your API key" settings (Groq, OpenRouter, Anthropic, or Llama API) — or run clearly labelled extractive mode using live web sources.',
         code: 'MISSING_API_KEY',
         canUseExtractive: true,
       },
@@ -102,8 +108,9 @@ export async function POST(request: NextRequest) {
         const queries = rewrittenQueries.length > 0 ? rewrittenQueries : [query];
         send('query_rewrite', { queries });
 
-        // 2. event: sources (live DuckDuckGo Lite -> HTML search + page verification)
-        const verifiedSources = await searchAndVerifySources(queries);
+        // 2. event: sources (Tavily with your key, then Serper/Brave env keys,
+        //    then DuckDuckGo Lite -> HTML search + page verification)
+        const verifiedSources = await searchAndVerifySources(queries, byoTavilyKey);
         const publicSources: SourceItem[] = verifiedSources.map((s) => ({
           index: s.index,
           url: s.url,

@@ -374,8 +374,13 @@ async function searchDuckDuckGoHtml(query: string): Promise<CandidateResult[]> {
   return parseDuckDuckGoHtml(html);
 }
 
-async function searchOptionalKeyedProviders(query: string): Promise<CandidateResult[]> {
-  const tavilyKey = process.env.TAVILY_API_KEY?.trim();
+async function searchOptionalKeyedProviders(
+  query: string,
+  byoTavilyKey?: string
+): Promise<CandidateResult[]> {
+  // The user's own Tavily key takes precedence over the server env key.
+  // Never logged, never stored; used for this request only.
+  const tavilyKey = byoTavilyKey?.trim() || process.env.TAVILY_API_KEY?.trim();
   if (tavilyKey) {
     try {
       const res = await fetch('https://api.tavily.com/search', {
@@ -471,8 +476,8 @@ async function searchOptionalKeyedProviders(query: string): Promise<CandidateRes
   return [];
 }
 
-async function searchSingleQuery(query: string): Promise<CandidateResult[]> {
-  const keyed = await searchOptionalKeyedProviders(query);
+async function searchSingleQuery(query: string, byoTavilyKey?: string): Promise<CandidateResult[]> {
+  const keyed = await searchOptionalKeyedProviders(query, byoTavilyKey);
   if (keyed.length > 0) return keyed;
 
   // Primary: DuckDuckGo Lite first (HTML returned 202 blocks in live tests)
@@ -626,7 +631,10 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
   };
 }
 
-export async function searchAndVerifySources(queries: string[]): Promise<VerifiedSource[]> {
+export async function searchAndVerifySources(
+  queries: string[],
+  byoTavilyKey?: string
+): Promise<VerifiedSource[]> {
   const uniqueQueries = Array.from(
     new Set(queries.map((q) => q.trim()).filter((q) => q.length > 0))
   ).slice(0, 3);
@@ -634,7 +642,9 @@ export async function searchAndVerifySources(queries: string[]): Promise<Verifie
   if (uniqueQueries.length === 0) return [];
 
   // Run search queries in parallel
-  const rawResultLists = await Promise.all(uniqueQueries.map((q) => searchSingleQuery(q)));
+  const rawResultLists = await Promise.all(
+    uniqueQueries.map((q) => searchSingleQuery(q, byoTavilyKey))
+  );
 
   // Interleave results across queries so all rewritten perspectives get fair rank
   const interleaved: CandidateResult[] = [];

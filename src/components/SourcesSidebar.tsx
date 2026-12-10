@@ -79,10 +79,10 @@ export function SourcesSidebar({
                 }
               }}
               onClick={() => onSelectSource(src.index)}
-              className={`rounded-[6px] border p-3 transition-colors ${
+              className={`rounded-[6px] border p-3 transition-shadow ${
                 isHighlighted
-                  ? 'border-[#0F766E] bg-[#F0FDFA]'
-                  : 'border-[#E2E8F0] bg-[#FFFFFF] hover:border-[#CBD5E1]'
+                  ? 'border-[#0F766E] bg-[#F0FDFA] shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                  : 'border-[#E2E8F0] bg-[#FFFFFF] hover:border-[#CBD5E1] hover:shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
               }`}
             >
               <div className="mb-1 flex items-center justify-between gap-2">

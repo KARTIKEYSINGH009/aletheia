@@ -29,6 +29,12 @@ export interface AskRequestBody {
    * persisted server-side. Takes precedence over the matching env key.
    */
   byoKey?: string;
+  /**
+   * Bring-your-own Tavily search key, supplied by the browser. Stored in
+   * browser localStorage only, never logged, never persisted server-side.
+   * Takes precedence over the server TAVILY_API_KEY for this request only.
+   */
+  byoTavilyKey?: string;
 }
 
 export type ModelProvider = 'groq' | 'openrouter' | 'anthropic' | 'llama' | 'extractive';
@@ -50,6 +56,8 @@ export interface ModelsConfigResponse {
   hasOpenRouterKey: boolean;
   hasAnthropicKey: boolean;
   hasLlamaKey: boolean;
+  /** Server-side Tavily search key (env). User BYO Tavily key is separate. */
+  hasTavilyKey: boolean;
   defaultModel: string;
   models: ModelOption[];
 }

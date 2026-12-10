@@ -84,9 +84,12 @@ export function AnswerView({
     <div>
       {isWaitingForText ? (
         <div className="space-y-2.5 py-2" aria-live="polite">
-          <div className="h-3.5 w-3/4 rounded bg-[#F1F5F9]" />
-          <div className="h-3.5 w-full rounded bg-[#F1F5F9]" />
-          <div className="h-3.5 w-5/6 rounded bg-[#F1F5F9]" />
+          <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#F1F5F9]" />
+          <div className="h-3.5 w-full animate-pulse rounded bg-[#F1F5F9]" />
+          <div className="h-3.5 w-5/6 animate-pulse rounded bg-[#F1F5F9]" />
+          <p className="pt-1 text-[12.5px] text-[#64748B]">
+            Searching live sources…
+          </p>
         </div>
       ) : (
         <MarkdownRenderer

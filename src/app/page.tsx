@@ -6,6 +6,7 @@ import { AnswerView } from '@/components/AnswerView';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { AskBox } from '@/components/AskBox';
 import { FollowUps } from '@/components/FollowUps';
+import { Footer } from '@/components/Footer';
 import { PipelineStatus } from '@/components/PipelineStatus';
 import { SourcesSidebar } from '@/components/SourcesSidebar';
 import type {
@@ -24,6 +25,15 @@ const STORAGE_KEY = 'aletheia.threads.v1';
 const MODEL_STORAGE_KEY = 'aletheia.model.v1';
 /** Bring-your-own API keys, stored in browser localStorage only. */
 const BYO_KEYS_STORAGE_KEY = 'aletheia.byo-keys.v1';
+/** Bring-your-own Tavily search key, stored in browser localStorage only. */
+const BYO_TAVILY_KEY_STORAGE_KEY = 'aletheia.byo-search-key.v1';
+
+const PROVIDER_LABELS: Record<ByoProvider, string> = {
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+  anthropic: 'Anthropic',
+  llama: 'Llama API',
+};
 
 const FALLBACK_MODELS: ModelOption[] = [
   {
@@ -119,6 +129,19 @@ function loadByoKeys(): Partial<Record<ByoProvider, string>> {
   }
 }
 
+function loadByoTavilyKey(): string {
+  try {
+    const raw = localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === 'string' && parsed.trim().length >= 10
+      ? parsed.trim()
+      : '';
+  } catch {
+    return '';
+  }
+}
+
 const EXAMPLE_QUESTIONS = [
   'What is the boiling point of liquid nitrogen in Kelvin?',
   'Latest major developments in fusion energy 2026',
@@ -157,6 +180,8 @@ export default function HomePage() {
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
+  const [byoTavilyKey, setByoTavilyKey] = useState<string>('');
+  const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -176,6 +201,7 @@ export default function HomePage() {
         setSelectedModel(savedModel);
       }
       setByoKeys(loadByoKeys());
+      setByoTavilyKey(loadByoTavilyKey());
     } catch {
       // Ignore corrupt localStorage state
     } finally {
@@ -193,6 +219,7 @@ export default function HomePage() {
           data.hasAnthropicKey ||
           data.hasLlamaKey;
         setHasLlmKey(anyKey);
+        setHasServerTavilyKey(data.hasTavilyKey);
         setSelectedModel((prev) => {
           const exists = data.models.some((m) => m.id === prev);
           return exists ? prev : data.defaultModel;
@@ -213,6 +240,16 @@ export default function HomePage() {
     }
   }, [byoKeys, storageReady]);
 
+  // Persist BYO Tavily search key to localStorage (browser only)
+  useEffect(() => {
+    if (!storageReady) return;
+    try {
+      localStorage.setItem(BYO_TAVILY_KEY_STORAGE_KEY, JSON.stringify(byoTavilyKey));
+    } catch {
+      // Ignore quota exceeded errors
+    }
+  }, [byoTavilyKey, storageReady]);
+
   const handleSaveByoKey = useCallback((provider: ByoProvider, key: string) => {
     setByoKeys((prev) => ({ ...prev, [provider]: key }));
   }, []);
@@ -223,6 +260,14 @@ export default function HomePage() {
       delete next[provider];
       return next;
     });
+  }, []);
+
+  const handleSaveTavilyKey = useCallback((key: string) => {
+    setByoTavilyKey(key);
+  }, []);
+
+  const handleRemoveTavilyKey = useCallback(() => {
+    setByoTavilyKey('');
   }, []);
 
   const hasAnyByoKey = useMemo(
@@ -252,6 +297,21 @@ export default function HomePage() {
     const opt = models.find((m) => m.id === selectedModel);
     return opt?.available ? 'server' : 'none';
   }, [selectedModel, byoKeys, models]);
+
+  /**
+   * Why the Ask button is disabled, if it is. The button is disabled only
+   * when there is no question or no usable key for the selected LLM model;
+   * the reason is shown as a one-line hint under the ask box.
+   */
+  const askDisabledReason: string | null = useMemo(() => {
+    if (selectedModel === 'extractive:live') return null;
+    if (selectedKeySource === 'none') {
+      const provider = providerOfModel(selectedModel);
+      const label = provider && provider !== 'extractive' ? PROVIDER_LABELS[provider] : 'this provider';
+      return `Add your ${label} key to ask with this model, or switch to Extractive mode.`;
+    }
+    return null;
+  }, [selectedModel, selectedKeySource]);
 
   // Persist threads to localStorage
   useEffect(() => {
@@ -400,6 +460,7 @@ export default function HomePage() {
             model: mode === 'extractive' ? 'extractive:live' : selectedModel,
             mode,
             ...(byoKeyForRequest ? { byoKey: byoKeyForRequest } : {}),
+            ...(byoTavilyKey ? { byoTavilyKey } : {}),
           }),
           signal: controller.signal,
         });
@@ -568,7 +629,7 @@ export default function HomePage() {
         setIsStreaming(false);
       }
     },
-    [activeThread, activeThreadId, byoKeys, isStreaming, selectedModel, updateTurn]
+    [activeThread, activeThreadId, byoKeys, byoTavilyKey, isStreaming, selectedModel, updateTurn]
   );
 
   const handleNewThread = () => {
@@ -620,29 +681,35 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFFFF] text-[#0F172A]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-[#FFFFFF] px-4 lg:px-6">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-[#FFFFFF] px-4 lg:px-6">
         <button
           type="button"
           onClick={handleNewThread}
-          className="text-[15px] font-semibold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 hover:text-[#0F766E]"
+          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
+          aria-label="Aletheia — new thread"
         >
-          Aletheia
+          <span className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-[#0F766E] text-[14px] font-bold text-[#FFFFFF]">
+            A
+          </span>
+          <span className="text-[16px] font-semibold tracking-[-0.01em] text-[#0F172A] hover:text-[#0F766E]">
+            Aletheia
+          </span>
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#334155] whitespace-nowrap transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1.5 text-[12px] font-medium text-[#334155] whitespace-nowrap transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
             title="Use your own API key (stored only in this browser)"
           >
             <KeyRound className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Your API key</span>
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                hasAnyByoKey ? 'bg-[#0F766E]' : 'bg-[#CBD5E1]'
+                hasAnyByoKey || byoTavilyKey ? 'bg-[#0F766E]' : 'bg-[#CBD5E1]'
               }`}
-              title={hasAnyByoKey ? 'Your key is saved' : 'No key saved yet'}
+              title={hasAnyByoKey || byoTavilyKey ? 'Your key is saved' : 'No key saved yet'}
             />
           </button>
           {activeThread && (
@@ -678,16 +745,22 @@ export default function HomePage() {
         byoKeys={byoKeys}
         onSave={handleSaveByoKey}
         onRemove={handleRemoveByoKey}
+        byoTavilyKey={byoTavilyKey || null}
+        onSaveTavilyKey={handleSaveTavilyKey}
+        onRemoveTavilyKey={handleRemoveTavilyKey}
       />
 
       {/* Main Content */}
       {!activeThread ? (
-        <main className="mx-auto flex w-full max-w-[740px] flex-1 flex-col justify-center px-4 py-12">
-          <div className="mb-6">
-            <h1 className="text-[28px] font-semibold tracking-tight text-[#0F172A]">
+        <main className="mx-auto flex w-full max-w-[740px] flex-1 flex-col justify-center px-4 py-16 sm:py-20">
+          <div className="mb-7">
+            <p className="text-[11.5px] font-semibold tracking-[0.14em] text-[#0F766E] uppercase">
+              AI answer engine
+            </p>
+            <h1 className="mt-2 text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-[#0F172A] sm:text-[40px]">
               Aletheia
             </h1>
-            <p className="mt-1 text-[14px] text-[#475569]">
+            <p className="mt-2 max-w-[480px] text-[15px] leading-relaxed text-[#475569]">
               Every claim traced to its source.
             </p>
           </div>
@@ -701,11 +774,13 @@ export default function HomePage() {
             onSubmit={(q) => submitQuestion(q)}
             keySource={selectedKeySource}
             onOpenKeySettings={() => setSettingsOpen(true)}
+            disabledReason={askDisabledReason}
           />
 
           {hasLlmKey === false && !hasAnyByoKey && (
-            <div className="mt-3 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12.5px] leading-relaxed text-[#92400E]">
-              <span className="font-semibold">No LLM key detected:</span>{' '}
+            <div className="mt-3 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#92400E]">
+              <span className="font-semibold">No LLM key set:</span> Aletheia
+              runs on your own keys.{' '}
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
@@ -726,6 +801,21 @@ export default function HomePage() {
             </div>
           )}
 
+          {!byoTavilyKey && hasServerTavilyKey === false && (
+            <div className="mt-3 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#475569]">
+              For reliable sources, add a free Tavily search key — on hosted
+              deployments DuckDuckGo is often blocked and may return no
+              sources.{' '}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+              >
+                Add it in Your API key settings
+              </button>
+            </div>
+          )}
+
           {/* Sample Research Questions */}
           <section className="mt-7" aria-label="Example questions">
             <h2 className="mb-2 text-[12px] font-semibold text-[#64748B]">
@@ -737,7 +827,7 @@ export default function HomePage() {
                   key={sample}
                   type="button"
                   onClick={() => submitQuestion(sample)}
-                  className="rounded-[5px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left text-[12.5px] leading-snug text-[#334155] transition-colors hover:border-[#0F766E] hover:bg-[#FFFFFF] hover:text-[#0F172A]"
+                  className="rounded-[5px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left text-[12.5px] leading-snug text-[#334155] transition-all hover:border-[#0F766E] hover:bg-[#FFFFFF] hover:text-[#0F172A] hover:shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
                 >
                   {sample}
                 </button>
@@ -810,7 +900,7 @@ export default function HomePage() {
           )}
         </main>
       ) : (
-        <div className="flex min-h-[calc(100vh-3rem)] flex-1">
+        <div className="flex min-h-[calc(100vh-3.5rem)] flex-1">
           {/* Primary Thread Stream */}
           <div className="flex min-w-0 flex-1 flex-col">
             <main className="mx-auto w-full max-w-[780px] flex-1 px-4 pt-6 pb-28 lg:px-8">
@@ -831,7 +921,10 @@ export default function HomePage() {
                         {turn.query}
                       </h1>
 
-                      <PipelineStatus turn={turn} />
+                      <PipelineStatus
+                        turn={turn}
+                        onOpenKeySettings={() => setSettingsOpen(true)}
+                      />
 
                       {/* Answer | Sources Tabs */}
                       <div
@@ -930,6 +1023,7 @@ export default function HomePage() {
                   onStop={stopActiveStream}
                   keySource={selectedKeySource}
                   onOpenKeySettings={() => setSettingsOpen(true)}
+                  disabledReason={askDisabledReason}
                 />
               </div>
             </div>
@@ -938,7 +1032,7 @@ export default function HomePage() {
           {/* Collapsible Right Sources Sidebar */}
           {sourcesSidebarOpen && (
             <div className="hidden w-[340px] shrink-0 lg:block">
-              <div className="sticky top-12 h-[calc(100vh-3rem)]">
+              <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
                 <SourcesSidebar
                   variant="sidebar"
                   sources={currentSidebarTurn?.sources ?? []}
@@ -951,6 +1045,8 @@ export default function HomePage() {
           )}
         </div>
       )}
+
+      <Footer />
     </div>
   );
 }

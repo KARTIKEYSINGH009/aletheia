@@ -13,9 +13,11 @@ import type { Turn } from '@/lib/types';
 
 interface PipelineStatusProps {
   turn: Turn;
+  /** Opens the API key settings (used by the no-sources Tavily hint). */
+  onOpenKeySettings?: () => void;
 }
 
-export function PipelineStatus({ turn }: PipelineStatusProps) {
+export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps) {
   const [expanded, setExpanded] = useState(turn.status !== 'completed');
 
   const queryCount = turn.rewrittenQueries.length;
@@ -191,6 +193,23 @@ export function PipelineStatus({ turn }: PipelineStatusProps) {
               {ttftSec && <span>First token: {ttftSec}s</span>}
               {elapsedSec && <span>Total: {elapsedSec}s</span>}
               {turn.modelUsed && <span>Model: {turn.modelUsed}</span>}
+            </div>
+          )}
+
+          {turn.status === 'completed' && turn.unsourcedWarning && (
+            <div className="mt-2 border-t border-[#E2E8F0] pt-2 text-[12px] leading-relaxed text-[#92400E]">
+              No verified sources were found. On hosted deployments DuckDuckGo
+              is often blocked — add a free Tavily search key for reliable
+              sources.{' '}
+              {onOpenKeySettings && (
+                <button
+                  type="button"
+                  onClick={onOpenKeySettings}
+                  className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+                >
+                  Add it in Your API key settings
+                </button>
+              )}
             </div>
           )}
         </div>

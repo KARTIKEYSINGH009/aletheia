@@ -109,6 +109,7 @@ export function getModelsConfig(): ModelsConfigResponse {
   const hasOpenRouterKey = Boolean(process.env.OPENROUTER_API_KEY?.trim());
   const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
   const hasLlamaKey = Boolean(process.env.LLAMA_API_KEY?.trim());
+  const hasTavilyKey = Boolean(process.env.TAVILY_API_KEY?.trim());
 
   const groqDefault = getConfiguredGroqModel();
   const groqSet = Array.from(new Set([groqDefault, ...GROQ_MODELS]));
@@ -164,6 +165,7 @@ export function getModelsConfig(): ModelsConfigResponse {
     hasOpenRouterKey,
     hasAnthropicKey,
     hasLlamaKey,
+    hasTavilyKey,
     defaultModel,
     models,
   };
@@ -735,7 +737,7 @@ export function buildExtractiveAnswer(query: string, sources: VerifiedSource[]):
     .filter((w) => w.length >= 3 && !stopWords.has(w));
 
   const lines: string[] = [
-    '> **Extractive mode (no LLM synthesis):** No LLM key is active for this run — neither a server key (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `LLAMA_API_KEY`) nor your own key. The findings below are extracted directly from the live web pages fetched for your query, with every statement linked to its verified source.',
+    '> **Extractive mode (no LLM synthesis):** No LLM key is set for this run. Aletheia runs on your own keys — add one in the "Your API key" settings to use LLM synthesis. The findings below are extracted directly from the live web pages fetched for your query, with every statement linked to its verified source.',
     '',
     '## Key Extracted Findings',
     '',

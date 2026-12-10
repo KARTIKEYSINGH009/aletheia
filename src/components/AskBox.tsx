@@ -16,6 +16,11 @@ interface AskBoxProps {
   /** Where the key for the selected model comes from. */
   keySource?: 'yours' | 'server' | 'none';
   onOpenKeySettings?: () => void;
+  /**
+   * When set, the Ask button is disabled and this one-line hint is shown
+   * under the box, so the user always knows why they cannot ask yet.
+   */
+  disabledReason?: string | null;
 }
 
 export function AskBox({
@@ -29,13 +34,14 @@ export function AskBox({
   placeholder,
   keySource = 'none',
   onOpenKeySettings,
+  disabledReason = null,
 }: AskBoxProps) {
   const [value, setValue] = useState('');
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed || isStreaming) return;
+    if (!trimmed || isStreaming || disabledReason) return;
     setValue('');
     onSubmit(trimmed);
   };
@@ -48,13 +54,15 @@ export function AskBox({
   };
 
   const isHome = variant === 'home';
+  const askBlocked = Boolean(disabledReason);
 
   return (
+    <div className="w-full">
     <form
       onSubmit={handleSubmit}
-      className={`w-full rounded-[6px] border border-[#CBD5E1] bg-[#FFFFFF] transition-colors focus-within:border-[#0F766E] ${
-        isHome ? 'p-3' : 'p-2'
-      }`}
+      className={`w-full rounded-[8px] border bg-[#FFFFFF] transition-shadow focus-within:border-[#0F766E] focus-within:shadow-[0_0_0_1px_#0F766E,0_16px_40px_-20px_rgba(15,23,42,0.35)] ${
+        askBlocked ? 'border-[#E2E8F0]' : 'border-[#CBD5E1] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+      } ${isHome ? 'p-4' : 'p-2'}`}
     >
       <label htmlFor={`ask-input-${variant}`} className="sr-only">
         {isHome ? 'Ask a research question' : 'Ask a follow-up question'}
@@ -162,8 +170,9 @@ export function AskBox({
           ) : (
             <button
               type="submit"
-              disabled={!value.trim() || isStreaming}
-              className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#0F766E] px-3.5 py-1.5 text-[12.5px] font-medium text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#115E59] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+              disabled={!value.trim() || isStreaming || askBlocked}
+              title={askBlocked ? disabledReason ?? undefined : undefined}
+              className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#0F766E] px-3.5 py-1.5 text-[12.5px] font-medium text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#115E59] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
             >
               <span>{isHome ? 'Ask' : 'Send'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -172,5 +181,20 @@ export function AskBox({
         </div>
       </div>
     </form>
+    {askBlocked && (
+      <p className="mt-2 px-1 text-[12.5px] leading-relaxed text-[#92400E]">
+        {disabledReason}{' '}
+        {onOpenKeySettings && (
+          <button
+            type="button"
+            onClick={onOpenKeySettings}
+            className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+          >
+            Add your key
+          </button>
+        )}
+      </p>
+    )}
+    </div>
   );
 }

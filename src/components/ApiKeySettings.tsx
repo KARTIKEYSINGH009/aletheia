@@ -10,6 +10,10 @@ interface ApiKeySettingsProps {
   byoKeys: Partial<Record<ByoProvider, string>>;
   onSave: (provider: ByoProvider, key: string) => void;
   onRemove: (provider: ByoProvider) => void;
+  /** Bring-your-own Tavily search key (null when none saved). */
+  byoTavilyKey: string | null;
+  onSaveTavilyKey: (key: string) => void;
+  onRemoveTavilyKey: () => void;
 }
 
 const PROVIDER_META: Record<
@@ -59,11 +63,17 @@ export function ApiKeySettings({
   byoKeys,
   onSave,
   onRemove,
+  byoTavilyKey,
+  onSaveTavilyKey,
+  onRemoveTavilyKey,
 }: ApiKeySettingsProps) {
   const [provider, setProvider] = useState<ByoProvider>('groq');
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [tavilyInput, setTavilyInput] = useState('');
+  const [tavilyError, setTavilyError] = useState<string | null>(null);
+  const [tavilySavedFlash, setTavilySavedFlash] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -71,6 +81,9 @@ export function ApiKeySettings({
       setInput('');
       setError(null);
       setSavedFlash(false);
+      setTavilyInput('');
+      setTavilyError(null);
+      setTavilySavedFlash(false);
       const t = window.setTimeout(() => inputRef.current?.focus(), 50);
       return () => window.clearTimeout(t);
     }
@@ -111,6 +124,25 @@ export function ApiKeySettings({
     setError(null);
   };
 
+  const handleSaveTavily = () => {
+    const trimmed = tavilyInput.trim();
+    if (trimmed.length < 10) {
+      setTavilyError('That key looks too short. Paste the full key.');
+      return;
+    }
+    onSaveTavilyKey(trimmed);
+    setTavilyInput('');
+    setTavilyError(null);
+    setTavilySavedFlash(true);
+    window.setTimeout(() => setTavilySavedFlash(false), 2500);
+  };
+
+  const handleRemoveTavily = () => {
+    onRemoveTavilyKey();
+    setTavilyInput('');
+    setTavilyError(null);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-[#0F172A]/40 px-4 pt-[10vh]"
@@ -141,11 +173,15 @@ export function ApiKeySettings({
 
         <div className="px-4 py-4">
           <p className="text-[13px] leading-relaxed text-[#475569]">
-            Use your own key instead of the server key. It is stored only in
-            this browser and sent only to the provider you pick, through this
-            site&apos;s server. It is never stored on the server, never put in
-            a URL, and never shown after saving.
+            Aletheia runs entirely on your own keys. There is no server key.
+            Keys are stored only in this browser and sent only to the provider
+            you pick, through this site&apos;s server. They are never stored
+            on the server, never put in a URL, and never shown after saving.
           </p>
+
+          <h3 className="mt-5 text-[12px] font-semibold tracking-wide text-[#64748B]">
+            Chat model keys
+          </h3>
 
           {/* Provider picker */}
           <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Provider">
@@ -263,12 +299,110 @@ export function ApiKeySettings({
           </div>
 
           {hasAnyKey && (
-            <p className="mt-4 border-t border-[#E2E8F0] pt-3 text-[12px] leading-relaxed text-[#64748B]">
-              Chats now use your key for the provider you pick in the model
-              menu. The server key is used only when you have no key saved for
-              that provider.
+            <p className="mt-4 text-[12px] leading-relaxed text-[#64748B]">
+              Chats use your key for the provider you pick in the model menu.
+              With no key saved for a provider, that provider&apos;s models
+              stay unavailable. Extractive mode works without any key.
             </p>
           )}
+
+          {/* Web search key */}
+          <div className="mt-5 border-t border-[#E2E8F0] pt-4">
+            <h3 className="text-[12px] font-semibold tracking-wide text-[#64748B]">
+              Web search key
+            </h3>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#475569]">
+              On hosted deployments, DuckDuckGo is often blocked, so a Tavily
+              key keeps sources reliable. Tavily offers 1,000 free searches a
+              month. Without one, Aletheia falls back to DuckDuckGo, which may
+              return no sources.
+            </p>
+
+            {byoTavilyKey ? (
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-[5px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium text-[#0F172A]">
+                    Tavily key saved
+                  </div>
+                  <div className="mt-0.5 font-mono text-[12px] text-[#64748B]">
+                    {maskKey(byoTavilyKey)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemoveTavily}
+                  className="shrink-0 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <p className="mt-3 text-[12.5px] text-[#64748B]">
+                No Tavily key saved yet.
+              </p>
+            )}
+
+            <label
+              htmlFor="byo-tavily-key-input"
+              className="mt-3 block text-[12px] font-medium text-[#334155]"
+            >
+              {byoTavilyKey ? 'Replace Tavily API key' : 'Tavily API key'}
+            </label>
+            <input
+              id="byo-tavily-key-input"
+              type="password"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={tavilyInput}
+              onChange={(e) => {
+                setTavilyInput(e.target.value);
+                setTavilyError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSaveTavily();
+                }
+              }}
+              placeholder="Paste your Tavily key here"
+              className="mt-1.5 w-full rounded-[5px] border border-[#CBD5E1] bg-[#FFFFFF] px-3 py-2 font-mono text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:outline-none"
+            />
+            <p className="mt-1.5 text-[11.5px] text-[#64748B]">
+              Starts with tvly-
+            </p>
+
+            {tavilyError && (
+              <p className="mt-2 text-[12.5px] font-medium text-[#B91C1C]">
+                {tavilyError}
+              </p>
+            )}
+            {tavilySavedFlash && (
+              <p className="mt-2 text-[12.5px] font-medium text-[#0F766E]">
+                Tavily key saved in this browser.
+              </p>
+            )}
+
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <a
+                href="https://app.tavily.com"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[12.5px] font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+              >
+                Get a free key at tavily.com
+              </a>
+              <button
+                type="button"
+                onClick={handleSaveTavily}
+                disabled={!tavilyInput.trim()}
+                className="rounded-[5px] bg-[#0F766E] px-3.5 py-1.5 text-[12.5px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#115E59] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+              >
+                {byoTavilyKey ? 'Replace key' : 'Save key'}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
