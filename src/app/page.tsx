@@ -1297,12 +1297,11 @@ export default function HomePage() {
     setThreadsOpen(false);
     setMemoryOpen(true);
   };
-  const railIndex = settingsOpen ? 4 : memoryOpen ? 3 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
+  const railIndex = settingsOpen ? 3 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
   const railItems = [
     { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
     { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
     { plain: 'Threads', Icon: MessagesSquare, action: () => setThreadsOpen((v) => !v) },
-    { plain: 'Memory', Icon: Brain, action: openMemory },
     { plain: 'Keys', Icon: KeyRound, action: () => setSettingsOpen(true) },
   ];
 
@@ -1317,16 +1316,11 @@ export default function HomePage() {
             A
           </button>
         </div>
-        <nav className="relative">
+        <nav className="relative flex flex-col gap-[7px] pt-[7px]">
           <span
             aria-hidden="true"
-            className="dock-selection absolute top-[3px] right-[10px] left-[10px] h-[62px]"
-            style={{ transform: `translateY(${railIndex * 68}px)` }}
-          />
-          <span
-            aria-hidden="true"
-            className="rail-indicator absolute top-0 left-1 h-14 w-[4px] rounded-full bg-[var(--accent)]"
-            style={{ transform: `translateY(${railIndex * 68 + 6}px)` }}
+            className="dock-selection absolute top-[7px] right-[14px] left-[14px] h-[54px]"
+            style={{ transform: `translateY(${railIndex * 61}px)` }}
           />
           {railItems.map((item, idx) => (
             <button
@@ -1334,7 +1328,7 @@ export default function HomePage() {
               type="button"
               onClick={item.action}
               aria-current={railIndex === idx ? 'true' : undefined}
-              className="dock-item relative z-[1] flex h-[62px] w-full flex-col items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
+              className="dock-item relative z-[1] flex h-[54px] w-full flex-col items-center justify-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
             >
               <item.Icon size={21} strokeWidth={2} aria-hidden="true" />
               <span className="text-[12px] font-semibold">{item.plain}</span>
@@ -1539,7 +1533,11 @@ export default function HomePage() {
       {!activeThread ? (
         <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
-          {/* Agent stage: talk to her first, ledger proof underneath. */}
+          {/* Ask section: stands alone. Proof lives in its own section below. */}
+          <div className="mb-5 flex items-center gap-4" aria-hidden="true">
+            <span className="micro-label shrink-0 text-[var(--text-faint)]">Ask Aletheia</span>
+            <span className="h-px flex-1 bg-[var(--border)]" />
+          </div>
           <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
             <TickRuler />
             <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
@@ -1613,8 +1611,15 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Proof pitch, secondary now: the ledger under the conversation. */}
-          <div className="mt-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          {/* Separate second section: how she proves it. The ask den above
+              stands alone; nothing proof-related mixes into it. */}
+          <section aria-label="How Aletheia proves it" className="proof-section -mx-4 mt-16 px-4 py-12 md:-mx-6 md:px-6 md:py-14">
+          <div className="mb-10 flex items-center gap-4" aria-hidden="true">
+            <span className="micro-label shrink-0 text-[var(--text-faint)]">The proof</span>
+            <span className="h-px flex-1 bg-[var(--border-strong)]" />
+            <span className="micro-label shrink-0 text-[var(--text-faint)]">Below the ask</span>
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
             <div className="max-w-[760px]">
               <p className="micro-label flex items-center gap-3 text-[var(--accent)]">
                 <span aria-hidden="true" className="h-px w-8 bg-[var(--accent)]" />
@@ -1822,6 +1827,7 @@ export default function HomePage() {
                 </span>
               </button>
             ))}
+          </section>
           </section>
 
           {threads.length > 0 && (
