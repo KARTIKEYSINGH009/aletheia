@@ -117,6 +117,8 @@ export async function POST(request: NextRequest) {
           domain: s.domain,
           title: s.title,
           snippet: s.snippet,
+          // Fetched passage for the inline evidence drawer, capped.
+          excerpt: s.excerpt.slice(0, 1400),
         }));
         send('sources', { sources: publicSources });
 

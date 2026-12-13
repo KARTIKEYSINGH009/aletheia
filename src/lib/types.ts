@@ -4,6 +4,8 @@ export interface SourceItem {
   domain: string;
   title: string;
   snippet: string;
+  /** Fetched passage shown in the evidence drawer. Capped server-side. */
+  excerpt?: string;
 }
 
 export interface VerifiedSource extends SourceItem {

@@ -1,19 +1,77 @@
 @import "tailwindcss" source(none);
 @source "..";
 
+/*
+  Aletheia design tokens.
+  Warm paper neutrals, one cobalt accent, semantic colours only for status.
+  Light and dark are the same token set with different values; components
+  never hard-code a colour.
+*/
 :root {
-  --background: #ffffff;
-  --surface: #ffffff;
-  --surface-subtle: #f8fafc;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --foreground: #0f172a;
-  --muted-foreground: #475569;
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-subtle: #f0fdfa;
-  --accent-border: #99f6e4;
+  --bg-canvas: #f6f4ef;
+  --background: var(--bg-canvas);
+  --surface: #fffefa;
+  --surface-subtle: #efece4;
+  --surface-muted: var(--surface-subtle);
+  --border: #e0dbcd;
+  --border-strong: #b9b2a0;
+  --text: #1a1813;
+  --foreground: var(--text);
+  --text-soft: #38342a;
+  --text-muted: #676152;
+  --muted-foreground: var(--text-muted);
+  --text-faint: #8d8776;
+  --accent: #2440a0;
+  --accent-hover: #1b3180;
+  --accent-subtle: #eceef9;
+  --accent-border: #b9c2e6;
+  --on-accent: #ffffff;
+  --direct-bg: #1a1813;
+  --direct-text: #f6f4ef;
+  --verified: #1d6b4f;
+  --warning: #8f5410;
+  --warning-subtle: #faf2e2;
+  --warning-border: #e3cf9f;
+  --danger: #9b2226;
+  --danger-subtle: #fbf0ef;
+  --danger-border: #e6bcba;
+  --overlay: rgb(26 24 19 / 0.44);
+  --selection-bg: #ccd4f2;
+  --selection-text: #1a1813;
+  --scrollbar: #c9c2ae;
+  --radius: 3px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg-canvas: #131210;
+  --surface: #1c1a16;
+  --surface-subtle: #26231d;
+  --border: #353126;
+  --border-strong: #57503f;
+  --text: #f0ece1;
+  --text-soft: #d8d2c2;
+  --text-muted: #aaa38f;
+  --text-faint: #7e7867;
+  --accent: #9db0ff;
+  --accent-hover: #b6c3ff;
+  --accent-subtle: #232946;
+  --accent-border: #46539c;
+  --on-accent: #101736;
+  --direct-bg: #f0ece1;
+  --direct-text: #1a1813;
+  --verified: #6fce9f;
+  --warning: #e0a458;
+  --warning-subtle: #2e2413;
+  --warning-border: #6b5322;
+  --danger: #f0938d;
+  --danger-subtle: #331b1a;
+  --danger-border: #7a3a37;
+  --overlay: rgb(0 0 0 / 0.62);
+  --selection-bg: #3a4785;
+  --selection-text: #f0ece1;
+  --scrollbar: #454033;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -21,25 +79,32 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
+  .font-display {
+    font-family: var(--font-display), Georgia, "Times New Roman", serif;
+    font-optical-sizing: auto;
+  }
+
   ::selection {
-    background-color: #ccfbf1;
-    color: #0f172a;
+    background-color: var(--selection-bg);
+    color: var(--selection-text);
   }
 
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: var(--scrollbar) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -48,7 +113,7 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
+    background-color: var(--scrollbar);
     border-radius: 4px;
   }
 
@@ -60,6 +125,7 @@
   pre,
   .font-mono {
     font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 

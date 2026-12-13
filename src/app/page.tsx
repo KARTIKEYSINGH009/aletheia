@@ -1,14 +1,13 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Clock, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Clock, KeyRound, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { AskBox } from '@/components/AskBox';
-import { FollowUps } from '@/components/FollowUps';
 import { Footer } from '@/components/Footer';
+import { ModelPicker, type ProviderKeyStatus } from '@/components/ModelPicker';
 import { PipelineStatus } from '@/components/PipelineStatus';
-import { SourcesSidebar } from '@/components/SourcesSidebar';
 import type {
   AskMode,
   ByoProvider,
@@ -143,10 +142,8 @@ function loadByoTavilyKey(): string {
 }
 
 const EXAMPLE_QUESTIONS = [
+  'Why did Einstein fail maths in school?',
   'What is the boiling point of liquid nitrogen in Kelvin?',
-  'Latest major developments in fusion energy 2026',
-  'Compare PostgreSQL vs DuckDB for analytical workloads',
-  'How does a lithium-ion battery degrade over time?',
 ];
 
 function createId(): string {
@@ -173,16 +170,30 @@ export default function HomePage() {
   const [models, setModels] = useState<ModelOption[]>(FALLBACK_MODELS);
   const [hasLlmKey, setHasLlmKey] = useState<boolean | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('groq:openai/gpt-oss-20b');
-  const [activeTab, setActiveTab] = useState<'answer' | 'sources'>('answer');
-  const [sourcesSidebarOpen, setSourcesSidebarOpen] = useState<boolean>(true);
-  const [highlightedSourceIndex, setHighlightedSourceIndex] = useState<number | null>(null);
-  const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
   const [byoTavilyKey, setByoTavilyKey] = useState<string>('');
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem('aletheia.theme.v1', next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -337,15 +348,6 @@ export default function HomePage() {
     [threads, activeThreadId]
   );
 
-  const currentSidebarTurn = useMemo(() => {
-    if (!activeThread || activeThread.turns.length === 0) return null;
-    if (activeTurnId) {
-      const found = activeThread.turns.find((t) => t.id === activeTurnId);
-      if (found) return found;
-    }
-    return activeThread.turns[activeThread.turns.length - 1];
-  }, [activeThread, activeTurnId]);
-
   const updateTurn = useCallback(
     (threadId: string, turnId: string, updater: (turn: Turn) => Turn) => {
       setThreads((prev) =>
@@ -433,9 +435,6 @@ export default function HomePage() {
         );
       }
 
-      setActiveTurnId(newTurnId);
-      setActiveTab('answer');
-      setHighlightedSourceIndex(null);
       setIsStreaming(true);
 
       const controller = new AbortController();
@@ -635,19 +634,11 @@ export default function HomePage() {
   const handleNewThread = () => {
     stopActiveStream();
     setActiveThreadId(null);
-    setActiveTurnId(null);
-    setHighlightedSourceIndex(null);
-    setActiveTab('answer');
   };
 
   const handleOpenThread = (threadId: string) => {
     stopActiveStream();
     setActiveThreadId(threadId);
-    const found = threads.find((t) => t.id === threadId);
-    const lastTurn = found?.turns[found.turns.length - 1];
-    setActiveTurnId(lastTurn?.id ?? null);
-    setHighlightedSourceIndex(null);
-    setActiveTab('answer');
   };
 
   const handleDeleteThread = (threadId: string, e: React.MouseEvent) => {
@@ -655,22 +646,6 @@ export default function HomePage() {
     setThreads((prev) => prev.filter((t) => t.id !== threadId));
     if (activeThreadId === threadId) {
       setActiveThreadId(null);
-      setActiveTurnId(null);
-    }
-  };
-
-  const handleSelectCitationSource = (turnId: string, sourceIndex: number) => {
-    setActiveTurnId(turnId);
-    setHighlightedSourceIndex(sourceIndex);
-    setSourcesSidebarOpen(true);
-  };
-
-  const handleToggleSources = (turnId?: string) => {
-    if (turnId) setActiveTurnId(turnId);
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setActiveTab((prev) => (prev === 'sources' ? 'answer' : 'sources'));
-    } else {
-      setSourcesSidebarOpen((prev) => !prev);
     }
   };
 
@@ -678,63 +653,84 @@ export default function HomePage() {
     updateTurn(threadId, turnId, (t) => ({ ...t, feedback: vote }));
   };
 
+  const keysSet = hasAnyByoKey || Boolean(byoTavilyKey);
+
+  const providerKeyStatus = useMemo<Record<ByoProvider, ProviderKeyStatus>>(() => {
+    const providers: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
+    const out = {} as Record<ByoProvider, ProviderKeyStatus>;
+    for (const provider of providers) {
+      if (byoKeys[provider]) out[provider] = 'yours';
+      else if (models.some((m) => providerOfModel(m.id) === provider && m.available))
+        out[provider] = 'server';
+      else out[provider] = 'none';
+    }
+    return out;
+  }, [byoKeys, models]);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#FFFFFF] text-[#0F172A]">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-[#FFFFFF] px-4 lg:px-6">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text)]">
+      {/* Compact header: wordmark, model picker, Keys with status label */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 min-[480px]:gap-3 min-[480px]:px-5">
         <button
           type="button"
           onClick={handleNewThread}
           className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
-          aria-label="Aletheia — new thread"
+          aria-label="Aletheia, new thread"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-[#0F766E] text-[14px] font-bold text-[#FFFFFF]">
+          <span className="font-display flex h-7 w-7 items-center justify-center rounded-[3px] bg-[var(--text)] text-[17px] leading-none font-semibold text-[var(--bg-canvas)]">
             A
           </span>
-          <span className="text-[16px] font-semibold tracking-[-0.01em] text-[#0F172A] hover:text-[#0F766E]">
+          <span className="font-display hidden text-[20px] font-semibold tracking-[-0.01em] min-[480px]:inline">
             Aletheia
           </span>
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <ModelPicker
+            models={effectiveModels}
+            selectedModel={selectedModel}
+            onModelChange={handleModelChange}
+            disabled={isStreaming}
+            providerKeyStatus={providerKeyStatus}
+          />
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1.5 text-[12px] font-medium text-[#334155] whitespace-nowrap transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium whitespace-nowrap text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
             title="Use your own API key (stored only in this browser)"
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Your API key</span>
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                hasAnyByoKey || byoTavilyKey ? 'bg-[#0F766E]' : 'bg-[#CBD5E1]'
-              }`}
-              title={hasAnyByoKey || byoTavilyKey ? 'Your key is saved' : 'No key saved yet'}
-            />
+            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              Keys
+              <span className="hidden text-[var(--text-muted)] min-[560px]:inline">
+                {' '}
+                · {keysSet ? 'set' : 'not set'}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] active:bg-[var(--surface-subtle)]"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
           {activeThread && (
-            <>
-              <button
-                type="button"
-                onClick={handleNewThread}
-                className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-medium text-[#334155] whitespace-nowrap transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>New thread</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleSources()}
-                className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 font-mono text-[12px] font-medium tabular-nums whitespace-nowrap transition-colors ${
-                  sourcesSidebarOpen
-                    ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]'
-                    : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#334155] hover:bg-[#F8FAFC]'
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>Sources ({currentSidebarTurn?.sources.length ?? 0})</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={handleNewThread}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium whitespace-nowrap text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden min-[560px]:inline">New thread</span>
+              <span className="min-[560px]:hidden">New</span>
+            </button>
           )}
         </div>
       </header>
@@ -750,26 +746,26 @@ export default function HomePage() {
         onRemoveTavilyKey={handleRemoveTavilyKey}
       />
 
-      {/* Main Content */}
       {!activeThread ? (
-        <main className="mx-auto flex w-full max-w-[740px] flex-1 flex-col justify-center px-4 py-16 sm:py-20">
-          <div className="mb-7">
-            <p className="text-[11.5px] font-semibold tracking-[0.14em] text-[#0F766E] uppercase">
+        <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pt-14 pb-16 min-[560px]:pt-20">
+          <div className="mb-8">
+            <p className="flex items-center gap-3 text-[11px] font-semibold tracking-[0.16em] text-[var(--accent)] uppercase">
+              <span aria-hidden="true" className="h-px w-8 bg-[var(--accent)]" />
               AI answer engine
             </p>
-            <h1 className="mt-2 text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-[#0F172A] sm:text-[40px]">
+            <h1 className="font-display mt-3 text-[44px] leading-[1.02] font-semibold tracking-[-0.015em] min-[560px]:text-[56px]">
               Aletheia
             </h1>
-            <p className="mt-2 max-w-[480px] text-[15px] leading-relaxed text-[#475569]">
-              Every claim traced to its source.
+            <p className="mt-3 max-w-[540px] text-[16px] leading-[1.6] text-[var(--text-muted)]">
+              Direct answer first. Every step checked against a fetched
+              source, with the passage one tap away. If your question rests
+              on a false premise, it says so before answering.
             </p>
           </div>
 
           <AskBox
             variant="home"
-            models={effectiveModels}
             selectedModel={selectedModel}
-            onModelChange={handleModelChange}
             isStreaming={isStreaming}
             onSubmit={(q) => submitQuestion(q)}
             keySource={selectedKeySource}
@@ -777,100 +773,122 @@ export default function HomePage() {
             disabledReason={askDisabledReason}
           />
 
-          {hasLlmKey === false && !hasAnyByoKey && (
-            <div className="mt-3 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#92400E]">
-              <span className="font-semibold">No LLM key set:</span> Aletheia
-              runs on your own keys.{' '}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="font-medium underline hover:text-[#78350F]"
-              >
-                Add your own API key
-              </button>{' '}
-              (Groq, OpenRouter, Anthropic, or Llama API) for LLM synthesis, or
-              select{' '}
-              <button
-                type="button"
-                onClick={() => handleModelChange('extractive:live')}
-                className="font-medium underline hover:text-[#78350F]"
-              >
-                Extractive (Live Web Sources, No LLM)
-              </button>{' '}
-              above.
-            </div>
-          )}
-
-          {!byoTavilyKey && hasServerTavilyKey === false && (
-            <div className="mt-3 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#475569]">
-              For reliable sources, add a free Tavily search key — on hosted
-              deployments DuckDuckGo is often blocked and may return no
-              sources.{' '}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
-              >
-                Add it in Your API key settings
-              </button>
-            </div>
-          )}
-
-          {/* Sample Research Questions */}
-          <section className="mt-7" aria-label="Example questions">
-            <h2 className="mb-2 text-[12px] font-semibold text-[#64748B]">
-              Sample queries
-            </h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {EXAMPLE_QUESTIONS.map((sample) => (
+          <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] text-[var(--text-muted)]">
+            <span className="font-medium text-[var(--text-faint)]">Try</span>
+            {EXAMPLE_QUESTIONS.map((sample, idx) => (
+              <span key={sample} className="inline-flex items-baseline gap-2">
+                {idx > 0 && <span aria-hidden="true" className="text-[var(--text-faint)]">·</span>}
                 <button
-                  key={sample}
                   type="button"
                   onClick={() => submitQuestion(sample)}
-                  className="rounded-[5px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left text-[12.5px] leading-snug text-[#334155] transition-all hover:border-[#0F766E] hover:bg-[#FFFFFF] hover:text-[#0F172A] hover:shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+                  className="inline-flex items-baseline gap-0.5 text-left font-medium text-[var(--text-soft)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
                 >
                   {sample}
+                  <ArrowUpRight className="h-3 w-3 shrink-0 self-center" aria-hidden="true" />
                 </button>
-              ))}
-            </div>
-          </section>
+              </span>
+            ))}
+          </p>
 
-          {/* Local Recent Search History */}
+          {(!hasAnyByoKey && hasLlmKey === false) ||
+          (!byoTavilyKey && hasServerTavilyKey === false) ? (
+            <section
+              aria-label="Key status"
+              className="mt-8 rounded-[3px] border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <h2 className="border-b border-[var(--border)] px-4 py-2.5 text-[11px] font-semibold tracking-[0.1em] text-[var(--text-muted)] uppercase">
+                Runs on your keys
+              </h2>
+              <dl className="divide-y divide-[var(--border)] text-[13.5px]">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+                  <div className="min-w-0">
+                    <dt className="font-medium text-[var(--text)]">Written answers</dt>
+                    <dd className="mt-0.5 leading-relaxed text-[var(--text-muted)]">
+                      {hasAnyByoKey
+                        ? 'Your model key is set in this browser.'
+                        : 'No model key yet. Add one for a checked, written answer, or use Extractive mode and read the fetched passages directly.'}
+                    </dd>
+                  </div>
+                  {!hasAnyByoKey && (
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsOpen(true)}
+                        className="inline-flex h-8 items-center rounded-[3px] bg-[var(--accent)] px-3 text-[12.5px] font-medium text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)]"
+                      >
+                        Add a key
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleModelChange('extractive:live')}
+                        className="inline-flex h-8 items-center rounded-[3px] border border-[var(--border)] px-3 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+                      >
+                        Use Extractive
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+                  <div className="min-w-0">
+                    <dt className="font-medium text-[var(--text)]">Web search</dt>
+                    <dd className="mt-0.5 leading-relaxed text-[var(--text-muted)]">
+                      {byoTavilyKey
+                        ? 'Your Tavily search key is set.'
+                        : 'No Tavily key. Search falls back to DuckDuckGo, which is often blocked on hosted deployments and may return no sources.'}
+                    </dd>
+                  </div>
+                  {!byoTavilyKey && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className="inline-flex h-8 shrink-0 items-center rounded-[3px] border border-[var(--border)] px-3 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+                    >
+                      Add Tavily key
+                    </button>
+                  )}
+                </div>
+              </dl>
+              <p className="border-t border-[var(--border)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--text-faint)]">
+                Keys are stored only in this browser and sent only with your
+                own requests. Nothing is stored on the server.
+              </p>
+            </section>
+          ) : (
+            <p className="mt-6 text-[12.5px] text-[var(--text-faint)]">
+              Your keys are set in this browser. Nothing is stored on the server.
+            </p>
+          )}
+
           {threads.length > 0 && (
-            <section className="mt-8" aria-label="Recent threads">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-[12px] font-semibold text-[#64748B]">
+            <section className="mt-10" aria-label="Recent threads">
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-[11px] font-semibold tracking-[0.09em] text-[var(--text-muted)] uppercase">
                   Recent threads
                 </h2>
-                <span className="font-mono text-[11px] tabular-nums text-[#94A3B8]">
+                <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                   {threads.length} saved locally
                 </span>
               </div>
-              <div className="divide-y divide-[#E2E8F0] rounded-[6px] border border-[#E2E8F0] bg-[#FFFFFF]">
+              <div className="border-t border-[var(--border)]">
                 {threads.map((thread) => {
                   const lastTurn = thread.turns[thread.turns.length - 1];
                   const srcCount = lastTurn?.sources.length ?? 0;
                   return (
                     <div
                       key={thread.id}
-                      onClick={() => handleOpenThread(thread.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleOpenThread(thread.id);
-                        }
-                      }}
-                      className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[#F8FAFC]"
+                      className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-1 py-2.5"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13.5px] font-medium text-[#0F172A]">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenThread(thread.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <span className="block truncate text-[13.5px] font-medium text-[var(--text)]">
                           {thread.title}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#64748B]">
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
+                            <Clock className="h-3 w-3" aria-hidden="true" />
                             {formatRelativeDate(thread.updatedAt)}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -882,15 +900,16 @@ export default function HomePage() {
                           <span>
                             {srcCount} {srcCount === 1 ? 'source' : 'sources'}
                           </span>
-                        </div>
-                      </div>
+                        </span>
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => handleDeleteThread(thread.id, e)}
                         aria-label={`Delete thread ${thread.title}`}
-                        className="shrink-0 rounded p-1.5 text-[#94A3B8] transition-colors hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                        className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] active:bg-[var(--danger-subtle)]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Delete
                       </button>
                     </div>
                   );
@@ -900,149 +919,57 @@ export default function HomePage() {
           )}
         </main>
       ) : (
-        <div className="flex min-h-[calc(100vh-3.5rem)] flex-1">
-          {/* Primary Thread Stream */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <main className="mx-auto w-full max-w-[780px] flex-1 px-4 pt-6 pb-28 lg:px-8">
-              <div className="space-y-10">
-                {activeThread.turns.map((turn, idx) => {
-                  const isFocusedTurn = currentSidebarTurn?.id === turn.id;
-                  const isLastTurn = idx === activeThread.turns.length - 1;
+        <div className="flex flex-1 flex-col">
+          <main className="mx-auto w-full max-w-[760px] flex-1 px-4 pt-8 pb-12">
+            <div className="space-y-10">
+              {activeThread.turns.map((turn, idx) => {
+                const isLastTurn = idx === activeThread.turns.length - 1;
+                return (
+                  <article
+                    key={turn.id}
+                    className={
+                      idx > 0 ? 'border-t border-[var(--border)] pt-8' : undefined
+                    }
+                  >
+                    <h1 className="font-display mb-4 text-[28px] leading-[1.2] font-semibold tracking-[-0.01em]">
+                      {turn.query}
+                    </h1>
 
-                  return (
-                    <article
-                      key={turn.id}
-                      onClick={() => setActiveTurnId(turn.id)}
-                      className={
-                        idx > 0 ? 'border-t border-[#E2E8F0] pt-8' : undefined
+                    <PipelineStatus
+                      turn={turn}
+                      onOpenKeySettings={() => setSettingsOpen(true)}
+                    />
+
+                    <AnswerView
+                      turn={turn}
+                      onFeedback={(vote) =>
+                        handleFeedback(activeThread.id, turn.id, vote)
                       }
-                    >
-                      <h1 className="mb-3 text-[21px] font-semibold leading-snug tracking-tight text-[#0F172A]">
-                        {turn.query}
-                      </h1>
+                      onRunExtractive={(q) => submitQuestion(q, 'extractive')}
+                      followups={isLastTurn ? turn.followups : []}
+                      followupsDisabled={isStreaming}
+                      onFollowup={(q) => submitQuestion(q)}
+                    />
+                  </article>
+                );
+              })}
+            </div>
+          </main>
 
-                      <PipelineStatus
-                        turn={turn}
-                        onOpenKeySettings={() => setSettingsOpen(true)}
-                      />
-
-                      {/* Answer | Sources Tabs */}
-                      <div
-                        role="tablist"
-                        aria-label="View mode"
-                        className="mb-4 flex items-center gap-5 border-b border-[#E2E8F0]"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={!isFocusedTurn || activeTab === 'answer'}
-                          onClick={() => {
-                            setActiveTurnId(turn.id);
-                            setActiveTab('answer');
-                          }}
-                          className={`border-b-2 pb-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                            !isFocusedTurn || activeTab === 'answer'
-                              ? 'border-[#0F766E] text-[#0F766E]'
-                              : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-                          }`}
-                        >
-                          Answer
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={isFocusedTurn && activeTab === 'sources'}
-                          onClick={() => {
-                            setActiveTurnId(turn.id);
-                            setActiveTab('sources');
-                          }}
-                          className={`inline-flex items-center gap-1.5 border-b-2 pb-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                            isFocusedTurn && activeTab === 'sources'
-                              ? 'border-[#0F766E] text-[#0F766E]'
-                              : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-                          }`}
-                        >
-                          <span>Sources</span>
-                          <span className="font-mono text-[11.5px] tabular-nums">
-                            ({turn.sources.length})
-                          </span>
-                        </button>
-                      </div>
-
-                      {isFocusedTurn && activeTab === 'sources' ? (
-                        <SourcesSidebar
-                          variant="tab"
-                          sources={turn.sources}
-                          highlightedSourceIndex={highlightedSourceIndex}
-                          onSelectSource={(index) =>
-                            setHighlightedSourceIndex(index)
-                          }
-                        />
-                      ) : (
-                        <>
-                          <AnswerView
-                            turn={turn}
-                            highlightedSourceIndex={
-                              isFocusedTurn ? highlightedSourceIndex : null
-                            }
-                            onSelectSource={(sourceIdx) =>
-                              handleSelectCitationSource(turn.id, sourceIdx)
-                            }
-                            onToggleSources={() => handleToggleSources(turn.id)}
-                            onFeedback={(vote) =>
-                              handleFeedback(activeThread.id, turn.id, vote)
-                            }
-                            onRunExtractive={(q) => submitQuestion(q, 'extractive')}
-                          />
-
-                          {isLastTurn && turn.status === 'completed' && (
-                            <FollowUps
-                              followups={turn.followups}
-                              disabled={isStreaming}
-                              onSelect={(q) => submitQuestion(q)}
-                            />
-                          )}
-                        </>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            </main>
-
-            {/* Sticky Bottom Follow-up Input */}
-            <div className="sticky bottom-0 z-20 border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 lg:px-8">
-              <div className="mx-auto max-w-[780px]">
-                <AskBox
-                  variant="followup"
-                  models={effectiveModels}
-                  selectedModel={selectedModel}
-                  onModelChange={handleModelChange}
-                  isStreaming={isStreaming}
-                  onSubmit={(q) => submitQuestion(q)}
-                  onStop={stopActiveStream}
-                  keySource={selectedKeySource}
-                  onOpenKeySettings={() => setSettingsOpen(true)}
-                  disabledReason={askDisabledReason}
-                />
-              </div>
+          <div className="sticky bottom-0 z-20 border-t border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3">
+            <div className="mx-auto max-w-[760px]">
+              <AskBox
+                variant="followup"
+                    selectedModel={selectedModel}
+                    isStreaming={isStreaming}
+                onSubmit={(q) => submitQuestion(q)}
+                onStop={stopActiveStream}
+                keySource={selectedKeySource}
+                onOpenKeySettings={() => setSettingsOpen(true)}
+                disabledReason={askDisabledReason}
+                  />
             </div>
           </div>
-
-          {/* Collapsible Right Sources Sidebar */}
-          {sourcesSidebarOpen && (
-            <div className="hidden w-[340px] shrink-0 lg:block">
-              <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
-                <SourcesSidebar
-                  variant="sidebar"
-                  sources={currentSidebarTurn?.sources ?? []}
-                  highlightedSourceIndex={highlightedSourceIndex}
-                  onSelectSource={(idx) => setHighlightedSourceIndex(idx)}
-                  onClose={() => setSourcesSidebarOpen(false)}
-                />
-              </div>
-            </div>
-          )}
         </div>
       )}
 

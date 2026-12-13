@@ -2,13 +2,10 @@
 
 import React, { useState } from 'react';
 import { ArrowRight, Square } from 'lucide-react';
-import type { ModelOption } from '@/lib/types';
 
 interface AskBoxProps {
   variant: 'home' | 'followup';
-  models: ModelOption[];
   selectedModel: string;
-  onModelChange: (modelId: string) => void;
   isStreaming: boolean;
   onSubmit: (query: string) => void;
   onStop?: () => void;
@@ -25,9 +22,7 @@ interface AskBoxProps {
 
 export function AskBox({
   variant,
-  models,
   selectedModel,
-  onModelChange,
   isStreaming,
   onSubmit,
   onStop,
@@ -60,9 +55,9 @@ export function AskBox({
     <div className="w-full">
     <form
       onSubmit={handleSubmit}
-      className={`w-full rounded-[8px] border bg-[#FFFFFF] transition-shadow focus-within:border-[#0F766E] focus-within:shadow-[0_0_0_1px_#0F766E,0_16px_40px_-20px_rgba(15,23,42,0.35)] ${
-        askBlocked ? 'border-[#E2E8F0]' : 'border-[#CBD5E1] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
-      } ${isHome ? 'p-4' : 'p-2'}`}
+      className={`w-full rounded-[3px] border bg-[var(--surface)] transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-subtle)] ${
+        askBlocked ? 'border-[var(--border)]' : 'border-[var(--border-strong)]'
+      } ${isHome ? 'px-4 pt-4 pb-3' : 'px-2.5 pt-2 pb-2'}`}
     >
       <label htmlFor={`ask-input-${variant}`} className="sr-only">
         {isHome ? 'Ask a research question' : 'Ask a follow-up question'}
@@ -80,45 +75,31 @@ export function AskBox({
             ? 'Ask any factual, technical, or current-events question...'
             : 'Ask a follow-up question in this thread...')
         }
-        className={`w-full resize-none bg-transparent text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none disabled:opacity-60 ${
-          isHome ? 'text-[15px] leading-relaxed' : 'px-1.5 py-1 text-[14px] leading-normal'
+        className={`w-full resize-none bg-transparent text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none disabled:opacity-60 ${
+          isHome ? 'text-[16px] leading-[1.55]' : 'px-1 py-1 text-[14.5px] leading-normal'
         }`}
       />
 
       <div
         className={`flex flex-wrap items-center justify-between gap-2 ${
-          isHome ? 'mt-2 border-t border-[#E2E8F0] pt-2.5' : 'mt-1.5 pt-1'
+          isHome ? 'mt-3 border-t border-[var(--border)] pt-3' : 'mt-1.5 border-t border-[var(--border)] pt-2'
         }`}
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <label
-            htmlFor={`model-select-${variant}`}
-            className="text-[11.5px] font-medium text-[#64748B] whitespace-nowrap"
-          >
-            Model
-          </label>
-          <select
-            id={`model-select-${variant}`}
-            value={selectedModel}
-            onChange={(e) => onModelChange(e.target.value)}
-            disabled={isStreaming}
-            className="max-w-[170px] truncate rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11.5px] text-[#0F172A] focus:border-[#0F766E] focus:outline-none disabled:opacity-60 min-[420px]:max-w-[270px]"
-          >
-            {models.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-                {!opt.available ? ' (key not set)' : ''}
-              </option>
-            ))}
-          </select>
+          {selectedModel === 'extractive:live' && (
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-faint)]" />
+              Extractive · no LLM key needed
+            </span>
+          )}
           {selectedModel !== 'extractive:live' && (
             <span
               className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium ${
                 keySource === 'yours'
-                  ? 'text-[#0F766E]'
+                  ? 'text-[var(--accent)]'
                   : keySource === 'server'
-                    ? 'text-[#64748B]'
-                    : 'text-[#B45309]'
+                    ? 'text-[var(--text-muted)]'
+                    : 'text-[var(--warning)]'
               }`}
               title={
                 keySource === 'yours'
@@ -131,10 +112,10 @@ export function AskBox({
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   keySource === 'yours'
-                    ? 'bg-[#0F766E]'
+                    ? 'bg-[var(--accent)]'
                     : keySource === 'server'
-                      ? 'bg-[#94A3B8]'
-                      : 'bg-[#D97706]'
+                      ? 'bg-[var(--text-faint)]'
+                      : 'bg-[var(--warning)]'
                 }`}
               />
               {keySource === 'yours'
@@ -150,7 +131,7 @@ export function AskBox({
               <button
                 type="button"
                 onClick={onOpenKeySettings}
-                className="whitespace-nowrap text-[11.5px] font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+                className="whitespace-nowrap text-[11.5px] font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
               >
                 Add your key
               </button>
@@ -162,7 +143,7 @@ export function AskBox({
             <button
               type="button"
               onClick={onStop}
-              className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#CBD5E1] bg-[#F1F5F9] px-3 py-1.5 text-[12.5px] font-medium text-[#0F172A] whitespace-nowrap transition-colors hover:bg-[#E2E8F0]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-medium whitespace-nowrap text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>Stop</span>
@@ -172,7 +153,7 @@ export function AskBox({
               type="submit"
               disabled={!value.trim() || isStreaming || askBlocked}
               title={askBlocked ? disabledReason ?? undefined : undefined}
-              className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#0F766E] px-3.5 py-1.5 text-[12.5px] font-medium text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#115E59] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[3px] bg-[var(--accent)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-faint)]"
             >
               <span>{isHome ? 'Ask' : 'Send'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -181,14 +162,14 @@ export function AskBox({
         </div>
       </div>
     </form>
-    {askBlocked && (
-      <p className="mt-2 px-1 text-[12.5px] leading-relaxed text-[#92400E]">
+    {askBlocked && !isHome && (
+      <p className="mt-2 px-1 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
         {disabledReason}{' '}
         {onOpenKeySettings && (
           <button
             type="button"
             onClick={onOpenKeySettings}
-            className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+            className="font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
           >
             Add your key
           </button>

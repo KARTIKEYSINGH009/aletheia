@@ -71,39 +71,39 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
   ];
 
   return (
-    <div className="mb-4 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC]">
+    <div className="mb-4 rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)]">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[12.5px] transition-colors hover:bg-[#F1F5F9]"
+        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[12.5px] transition-colors hover:bg-[var(--surface-subtle)]"
       >
         <div className="flex min-w-0 items-center gap-2">
           {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           )}
 
           {turn.status === 'completed' && !turn.unsourcedWarning && (
-            <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
+            <Check className="h-3.5 w-3.5 shrink-0 text-[var(--verified)]" />
           )}
           {turn.status === 'completed' && turn.unsourcedWarning && (
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#B45309]" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
           )}
           {turn.status === 'error' && (
-            <XCircle className="h-3.5 w-3.5 shrink-0 text-[#B91C1C]" />
+            <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" />
           )}
           {turn.status !== 'completed' && turn.status !== 'error' && (
-            <Search className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
           )}
 
-          <span className="truncate font-mono text-[12px] font-medium tabular-nums text-[#0F172A]">
+          <span className="truncate font-mono text-[12px] font-medium tabular-nums text-[var(--text)]">
             {summaryText}
           </span>
 
           {turn.status === 'completed' && (
-            <span className="hidden text-[12px] text-[#475569] sm:inline">
+            <span className="hidden text-[12px] text-[var(--text-muted)] sm:inline">
               · {queryCount} {queryCount === 1 ? 'query' : 'queries'} · {sourceCount}{' '}
               {sourceCount === 1 ? 'source' : 'sources'}
             </span>
@@ -112,25 +112,25 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
 
         <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
           {turn.mode === 'extractive' && turn.status !== 'error' && (
-            <span className="text-[#B45309]">Extractive</span>
+            <span className="text-[var(--warning)]">Extractive</span>
           )}
           {turn.status === 'completed' && turn.unsourcedWarning && (
-            <span className="text-[#B45309]">Unsourced</span>
+            <span className="text-[var(--warning)]">Unsourced</span>
           )}
           {turn.status === 'completed' &&
             !turn.unsourcedWarning &&
             turn.mode === 'llm' && (
-              <span className="text-[#15803D]">Verified</span>
+              <span className="text-[var(--accent)]">Checked</span>
             )}
           {turn.status === 'error' && (
-            <span className="text-[#B91C1C]">Error</span>
+            <span className="text-[var(--danger)]">Error</span>
           )}
         </div>
       </button>
 
       {expanded && (
-        <div className="border-t border-[#E2E8F0] px-3.5 py-2.5 text-[12px]">
-          <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#475569]">
+        <div className="border-t border-[var(--border)] px-3.5 py-2.5 text-[12px]">
+          <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-muted)]">
             {steps.map((step, idx) => (
               <li
                 key={step.label}
@@ -139,10 +139,10 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
                 <span
                   className={
                     step.done
-                      ? 'text-[#15803D]'
+                      ? 'text-[var(--verified)]'
                       : step.active
-                        ? 'font-medium text-[#0F766E]'
-                        : 'text-[#94A3B8]'
+                        ? 'font-medium text-[var(--accent)]'
+                        : 'text-[var(--text-faint)]'
                   }
                 >
                   {step.done ? '[ok]' : step.active ? '[..]' : '[  ]'}
@@ -150,16 +150,16 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
                 <span
                   className={
                     step.active
-                      ? 'font-medium text-[#0F172A]'
+                      ? 'font-medium text-[var(--text)]'
                       : step.done
-                        ? 'text-[#334155]'
-                        : 'text-[#94A3B8]'
+                        ? 'text-[var(--text-soft)]'
+                        : 'text-[var(--text-faint)]'
                   }
                 >
                   {step.label}
                 </span>
                 {idx < steps.length - 1 && (
-                  <span aria-hidden="true" className="text-[#CBD5E1]">
+                  <span aria-hidden="true" className="text-[var(--border-strong)]">
                     /
                   </span>
                 )}
@@ -168,17 +168,17 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
           </ol>
 
           {turn.rewrittenQueries.length > 0 && (
-            <div className="mt-2.5 border-t border-[#E2E8F0] pt-2">
-              <div className="mb-1 text-[11px] font-medium text-[#64748B]">
+            <div className="mt-2.5 border-t border-[var(--border)] pt-2">
+              <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">
                 Rewritten search queries
               </div>
               <ul className="space-y-1">
                 {turn.rewrittenQueries.map((q, idx) => (
                   <li
                     key={`${q}-${idx}`}
-                    className="flex items-start gap-2 font-mono text-[11.5px] text-[#0F172A]"
+                    className="flex items-start gap-2 font-mono text-[11.5px] text-[var(--text)]"
                   >
-                    <span className="shrink-0 tabular-nums text-[#64748B]">
+                    <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
                       {idx + 1}.
                     </span>
                     <span>{q}</span>
@@ -189,7 +189,7 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
           )}
 
           {(ttftSec || turn.modelUsed) && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#E2E8F0] pt-2 font-mono text-[11px] tabular-nums text-[#64748B]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] pt-2 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
               {ttftSec && <span>First token: {ttftSec}s</span>}
               {elapsedSec && <span>Total: {elapsedSec}s</span>}
               {turn.modelUsed && <span>Model: {turn.modelUsed}</span>}
@@ -197,7 +197,7 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
           )}
 
           {turn.status === 'completed' && turn.unsourcedWarning && (
-            <div className="mt-2 border-t border-[#E2E8F0] pt-2 text-[12px] leading-relaxed text-[#92400E]">
+            <div className="mt-2 border-t border-[var(--border)] pt-2 text-[12px] leading-relaxed text-[var(--warning)]">
               No verified sources were found. On hosted deployments DuckDuckGo
               is often blocked — add a free Tavily search key for reliable
               sources.{' '}
@@ -205,7 +205,7 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
                 <button
                   type="button"
                   onClick={onOpenKeySettings}
-                  className="font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59]"
+                  className="font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
                 >
                   Add it in Your API key settings
                 </button>

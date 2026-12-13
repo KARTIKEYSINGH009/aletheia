@@ -13,21 +13,22 @@ export function FollowUps({ followups, disabled, onSelect }: FollowUpsProps) {
   if (!followups || followups.length === 0) return null;
 
   return (
-    <section aria-label="Follow-up questions" className="mt-5">
-      <h3 className="mb-2 text-[12.5px] font-semibold text-[#475569]">
-        Follow-up questions
+    <section aria-label="Follow-up questions" className="mt-7">
+      <h3 className="mb-1 flex items-center gap-3 text-[11px] font-semibold tracking-[0.13em] text-[var(--text-muted)] uppercase">
+        <span>Follow-up questions</span>
+        <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
       </h3>
-      <div className="divide-y divide-[#E2E8F0] rounded-[6px] border border-[#E2E8F0] bg-[#FFFFFF]">
+      <div>
         {followups.map((question, idx) => (
           <button
             key={`${question}-${idx}`}
             type="button"
             disabled={disabled}
             onClick={() => onSelect(question)}
-            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[13.5px] text-[#0F172A] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-between gap-3 border-b border-[var(--border)] px-1 py-3 text-left text-[14.5px] text-[var(--text)] transition-colors hover:text-[var(--accent)] active:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="leading-snug">{question}</span>
-            <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+            <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" />
           </button>
         ))}
       </div>

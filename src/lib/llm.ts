@@ -555,11 +555,13 @@ export async function* streamSynthesizedAnswer(
   provider: ResolvedProvider
 ): AsyncGenerator<string> {
   if (sources.length === 0) {
-    yield (
-      '**Unsourced notice:** Live web search returned zero accessible sources for this query. ' +
-      'Per Aletheia’s strict grounding rule, no citations or unverified claims have been generated. ' +
-      'Try rephrasing the question with more specific terms or retrying in a moment.'
-    );
+    yield [
+      '## Direct Answer',
+      'I do not know. Live web search returned zero accessible sources for this query, so no answer can be checked.',
+      '',
+      '## Checked Steps',
+      '01. Search returned no fetched sources, so no claim in this answer is verified. Try rephrasing the question with more specific terms or retrying in a moment.',
+    ].join('\n');
     return;
   }
 
@@ -585,8 +587,14 @@ export async function* streamSynthesizedAnswer(
     '9. Cite EVERY factual claim inline at the end of the clause or sentence using numeric brackets like [1] or [1][2].',
     `10. NEVER cite any number less than 1 or greater than ${sources.length}. NEVER invent a source, title, or URL.`,
     '11. If a detail is not supported by the provided sources, omit it or state clearly that the fetched sources do not cover it. Mark any claim you cannot verify as "Not verified by the fetched sources".',
-    '12. Structure the answer cleanly with Markdown headings (##), concise bullet lists, fenced code blocks when helpful, and Markdown comparison tables (with inline [n] citations inside table cells) for comparison questions.',
-    '13. Do not add a trailing "References" or "Sources" bibliography section because sources are displayed in the UI sidebar.',
+    '12. Use EXACTLY this section structure, with these Markdown headings, in this order, and no other headings:',
+    '## Premise Check',
+    'Include this section ONLY when the question contains a false premise or wrong assumption. State plainly what is wrong and the correct fact, with [n] citations. If the premise is fine, omit this section completely. Never write "None" under it.',
+    '## Direct Answer',
+    'One or two short sentences that answer the question directly, with [n] citations. If you do not know, start with "I do not know" here and say what would settle it.',
+    '## Checked Steps',
+    'Numbered steps, one claim per step, in this exact form: "01. Claim text [1]" then "02. Claim text [2]", and so on. Show every step, never skip one. End each step with the [n] citations that support that exact step. If a step is not supported by the fetched sources, end it with "Not verified by the fetched sources" and no citation. A fenced code block or a small Markdown table may sit inside the step it belongs to.',
+    '13. Do not add a trailing "References" or "Sources" bibliography section. Sources are shown in the UI as evidence under each step.',
   ].join('\n');
 
   const recentHistory = history.slice(-6).map((m) => ({
@@ -600,7 +608,7 @@ export async function* streamSynthesizedAnswer(
     'Fetched & verified web sources:',
     sourceContext,
     '',
-    'Write a thorough, well-structured Markdown answer strictly grounded in the sources above with inline [n] citations.',
+    'Write the answer in the exact Premise Check (only if needed), Direct Answer, Checked Steps structure from the system prompt, strictly grounded in the sources above with inline [n] citations on every step.',
     'Remember the conversation history: use it to understand what the user already knows, correct any wrong claim they made earlier, and do not repeat basics they already covered. If the user is wrong about something in the history, correct it now.',
   ].join('\n');
 

@@ -8,7 +8,6 @@ import {
   stripInvalidCitations,
 } from './citations';
 import type { SourceItem } from './types';
-import { CitationPill } from '@/components/CitationPill';
 
 interface MarkdownRendererProps {
   markdown: string;
@@ -31,20 +30,20 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-3.5 overflow-hidden rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC]">
-      <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F1F5F9] px-3 py-1.5">
-        <span className="font-mono text-[11px] font-medium text-[#475569]">
+    <div className="my-3.5 overflow-hidden rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)]">
+      <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5">
+        <span className="font-mono text-[11px] font-medium text-[var(--text-muted)]">
           {language || 'text'}
         </span>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[#475569] transition-colors hover:bg-[#E2E8F0] hover:text-[#0F172A]"
+          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--border)] hover:text-[var(--text)]"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-[#15803D]" />
-              <span className="text-[#15803D]">Copied</span>
+              <Check className="h-3 w-3 text-[var(--verified)]" />
+              <span className="text-[var(--verified)]">Copied</span>
             </>
           ) : (
             <>
@@ -54,7 +53,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[12.5px] leading-relaxed text-[#0F172A]">
+      <pre className="overflow-x-auto p-3.5 font-mono text-[12.5px] leading-relaxed text-[var(--text)]">
         <code>{code}</code>
       </pre>
     </div>
@@ -68,20 +67,18 @@ function renderTextWithCitations(
   onSelectSource: (index: number) => void,
   keyPrefix: string
 ): React.ReactNode[] {
+  // Citations render as full-size buttons in the Audit Stream bands,
+  // never as inline pills or hover popovers, so markers are dropped here.
+  void highlightedSourceIndex;
+  void onSelectSource;
   const segments = splitTextWithCitations(text, sources);
-  return segments.map((seg, idx) => {
-    if (seg.type === 'text') {
-      return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{seg.value}</React.Fragment>;
-    }
-    return (
-      <CitationPill
-        key={`${keyPrefix}-c-${idx}`}
-        sources={seg.sources}
-        highlightedSourceIndex={highlightedSourceIndex}
-        onSelectSource={onSelectSource}
-      />
-    );
-  });
+  return segments
+    .filter((seg) => seg.type === 'text')
+    .map((seg, idx) => (
+      <React.Fragment key={`${keyPrefix}-t-${idx}`}>
+        {seg.type === 'text' ? seg.value : ''}
+      </React.Fragment>
+    ));
 }
 
 function renderInline(
@@ -119,7 +116,7 @@ function renderInline(
       nodes.push(
         <code
           key={`${keyPrefix}-code-${partIdx++}`}
-          className="rounded border border-[#E2E8F0] bg-[#F1F5F9] px-1 py-0.5 font-mono text-[0.86em] text-[#0F172A]"
+          className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1 py-0.5 font-mono text-[0.86em] text-[var(--text)]"
         >
           {token.slice(1, -1)}
         </code>
@@ -128,7 +125,7 @@ function renderInline(
       nodes.push(
         <strong
           key={`${keyPrefix}-b-${partIdx++}`}
-          className="font-semibold text-[#0F172A]"
+          className="font-semibold text-[var(--text)]"
         >
           {renderInline(
             token.slice(2, -2),
@@ -160,7 +157,7 @@ function renderInline(
             href={linkMatch[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-[#0F766E] underline decoration-[#99F6E4] underline-offset-2 hover:text-[#115E59] hover:decoration-[#0F766E]"
+            className="font-medium text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-2 hover:text-[var(--accent-hover)] hover:decoration-[var(--accent)]"
           >
             {linkMatch[1]}
           </a>
@@ -275,7 +272,7 @@ export function MarkdownRenderer({
         blocks.push(
           <h1
             key={`block-${blockKey++}`}
-            className="mt-5 mb-2.5 text-[19px] font-semibold tracking-tight text-[#0F172A] first:mt-0"
+            className="mt-5 mb-2.5 text-[19px] font-semibold tracking-tight text-[var(--text)] first:mt-0"
           >
             {rendered}
           </h1>
@@ -284,7 +281,7 @@ export function MarkdownRenderer({
         blocks.push(
           <h2
             key={`block-${blockKey++}`}
-            className="mt-5 mb-2 border-b border-[#E2E8F0] pb-1.5 text-[16px] font-semibold tracking-tight text-[#0F172A] first:mt-0"
+            className="mt-5 mb-2 border-b border-[var(--border)] pb-1.5 text-[16px] font-semibold tracking-tight text-[var(--text)] first:mt-0"
           >
             {rendered}
           </h2>
@@ -293,7 +290,7 @@ export function MarkdownRenderer({
         blocks.push(
           <h3
             key={`block-${blockKey++}`}
-            className="mt-4 mb-1.5 text-[14.5px] font-semibold text-[#0F172A] first:mt-0"
+            className="mt-4 mb-1.5 text-[14.5px] font-semibold text-[var(--text)] first:mt-0"
           >
             {rendered}
           </h3>
@@ -306,7 +303,7 @@ export function MarkdownRenderer({
     // Horizontal rule
     if (/^([-*_])\1{2,}$/.test(trimmed)) {
       blocks.push(
-        <hr key={`block-${blockKey++}`} className="my-4 border-[#E2E8F0]" />
+        <hr key={`block-${blockKey++}`} className="my-4 border-[var(--border)]" />
       );
       i++;
       continue;
@@ -325,10 +322,10 @@ export function MarkdownRenderer({
       blocks.push(
         <blockquote
           key={`block-${blockKey++}`}
-          className={`my-3.5 rounded-[6px] border px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
+          className={`my-3.5 rounded-[3px] border px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
             isNotice
-              ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
-              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+              ? 'border-[var(--warning-border)] bg-[var(--warning-subtle)] text-[var(--warning)]'
+              : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-soft)]'
           }`}
         >
           {renderInline(
@@ -360,15 +357,15 @@ export function MarkdownRenderer({
       blocks.push(
         <div
           key={`block-${blockKey++}`}
-          className="my-4 overflow-x-auto rounded-[6px] border border-[#E2E8F0]"
+          className="my-4 overflow-x-auto rounded-[3px] border border-[var(--border)]"
         >
           <table className="w-full border-collapse text-left text-[13.5px]">
             <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+              <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)]">
                 {headers.map((header, colIdx) => (
                   <th
                     key={`th-${colIdx}`}
-                    className="px-3 py-2 font-semibold text-[#0F172A]"
+                    className="px-3 py-2 font-semibold text-[var(--text)]"
                   >
                     {renderInline(
                       header,
@@ -381,16 +378,16 @@ export function MarkdownRenderer({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-[#FFFFFF]">
+            <tbody className="divide-y divide-[var(--border)] bg-[var(--surface)]">
               {rows.map((row, rowIdx) => (
-                <tr key={`tr-${rowIdx}`} className="hover:bg-[#F8FAFC]">
+                <tr key={`tr-${rowIdx}`} className="hover:bg-[var(--surface-subtle)]">
                   {headers.map((_, colIdx) => {
                     const cell = row[colIdx] ?? '';
                     const isNumeric = /^[\d.,%$+\-\sKMB]+$/.test(cell.replace(/\[\d+\]/g, '').trim());
                     return (
                       <td
                         key={`td-${rowIdx}-${colIdx}`}
-                        className={`px-3 py-2 align-top text-[#1E293B] ${
+                        className={`px-3 py-2 align-top text-[var(--text-soft)] ${
                           isNumeric ? 'font-mono tabular-nums' : ''
                         }`}
                       >
@@ -423,7 +420,7 @@ export function MarkdownRenderer({
       blocks.push(
         <ul
           key={`block-${blockKey++}`}
-          className="my-3 list-disc space-y-1.5 pl-5 text-[15px] leading-[1.65] text-[#1E293B]"
+          className="my-3 list-disc space-y-1.5 pl-5 text-[15px] leading-[1.65] text-[var(--text-soft)]"
         >
           {items.map((item, idx) => (
             <li key={`ul-${idx}`} className="pl-0.5">
@@ -451,7 +448,7 @@ export function MarkdownRenderer({
       blocks.push(
         <ol
           key={`block-${blockKey++}`}
-          className="my-3 list-decimal space-y-1.5 pl-5 text-[15px] leading-[1.65] text-[#1E293B]"
+          className="my-3 list-decimal space-y-1.5 pl-5 text-[15px] leading-[1.65] text-[var(--text-soft)]"
         >
           {items.map((item, idx) => (
             <li key={`ol-${idx}`} className="pl-0.5">
@@ -488,7 +485,7 @@ export function MarkdownRenderer({
     blocks.push(
       <p
         key={`block-${blockKey++}`}
-        className="my-3 text-[15px] leading-[1.68] text-[#1E293B] first:mt-0"
+        className="my-3 text-[15px] leading-[1.68] text-[var(--text-soft)] first:mt-0"
       >
         {renderInline(
           paraLines.join(' '),
