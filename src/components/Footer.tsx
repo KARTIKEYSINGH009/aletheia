@@ -10,7 +10,7 @@ export function Footer() {
     <footer className="border-t border-[var(--border-strong)]">
       <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 border-x border-[var(--border)] px-4 py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6 md:px-6">
         <div className="max-w-[520px]">
-          <p className="micro-label text-[var(--text)]">Aletheia · Truth ledger</p>
+          <p className="micro-label text-[var(--text)]">Aletheia · follow the trail</p>
           <p className="mt-2 text-[13.5px] leading-[1.65] text-[var(--text-muted)]">
             The AI answer engine that proves every step from live sources and
             admits what it cannot verify.

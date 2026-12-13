@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ArrowRight, Square } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 
 interface AskBoxProps {
   variant: 'home' | 'followup';
@@ -21,6 +21,13 @@ interface AskBoxProps {
   submitLabel?: string;
   rows?: number;
   submitOnEnter?: boolean;
+  /** Voice: spoken replies on/off. Default off, never autoplays. */
+  voiceOn?: boolean;
+  onToggleVoice?: () => void;
+  /** Avatar follows voice state. */
+  onListeningChange?: (listening: boolean) => void;
+  /** Plain-word voice status for her line (unsupported, denied, heard). */
+  onVoiceNote?: (note: string | null) => void;
 }
 
 export function AskBox({
@@ -36,8 +43,79 @@ export function AskBox({
   submitLabel,
   rows,
   submitOnEnter = true,
+  voiceOn = false,
+  onToggleVoice,
+  onListeningChange,
+  onVoiceNote,
 }: AskBoxProps) {
   const [value, setValue] = useState('');
+  const [listening, setListening] = useState(false);
+  const [micSupported, setMicSupported] = useState<boolean | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    return () => recognitionRef.current?.stop();
+  }, []);
+
+  const setListeningBoth = (next: boolean) => {
+    setListening(next);
+    onListeningChange?.(next);
+  };
+
+  /* Browser-native speech recognition. No server, no key, nothing stored.
+     Transcript lands in the box for the user to review before sending. */
+  const toggleMic = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListeningBoth(false);
+      return;
+    }
+    const w = window as unknown as Record<string, unknown>;
+    const Ctor = (w.SpeechRecognition || w.webkitSpeechRecognition) as
+      | (new () => Record<string, unknown>)
+      | undefined;
+    if (!Ctor) {
+      onVoiceNote?.('Voice input is not available in this browser. Type it and I will check it the same way.');
+      return;
+    }
+    try {
+      const rec = new Ctor() as unknown as {
+        lang: string; interimResults: boolean; continuous: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: ((e: { error?: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void; stop: () => void;
+      };
+      rec.lang = navigator.language || 'en-IN';
+      rec.interimResults = false;
+      rec.continuous = false;
+      rec.onresult = (e) => {
+        const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setValue((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+          onVoiceNote?.('Heard you. Review it in the box, then send and I will check it.');
+        }
+      };
+      rec.onerror = (e) => {
+        setListeningBoth(false);
+        onVoiceNote?.(
+          e.error === 'not-allowed'
+            ? 'Microphone is blocked for this site. Allow it in the browser, or type instead.'
+            : 'I could not hear that clearly. Try again, or type it.'
+        );
+      };
+      rec.onend = () => setListeningBoth(false);
+      recognitionRef.current = rec;
+      rec.start();
+      setListeningBoth(true);
+      onVoiceNote?.('Listening. Say it plainly.');
+    } catch {
+      setListeningBoth(false);
+      onVoiceNote?.('Voice input could not start in this browser. Type it and I will check it the same way.');
+    }
+  };
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -144,6 +222,40 @@ export function AskBox({
             )}
         </div>
 
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleMic}
+            aria-pressed={listening}
+            aria-label={listening ? 'Stop listening' : 'Talk to Aletheia'}
+            title={micSupported === false ? 'Voice input is not available in this browser' : listening ? 'Stop listening' : 'Talk to Aletheia'}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
+              listening
+                ? 'mic-live border-[var(--danger)] bg-[var(--danger-subtle)] text-[var(--danger)]'
+                : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]'
+            }`}
+          >
+            <Mic className="h-4 w-4" aria-hidden="true" />
+            <span>{listening ? 'Listening' : 'Talk'}</span>
+          </button>
+          {onToggleVoice && (
+            <button
+              type="button"
+              onClick={onToggleVoice}
+              aria-pressed={voiceOn}
+              aria-label={voiceOn ? 'Turn spoken replies off' : 'Turn spoken replies on'}
+              title={voiceOn ? 'Spoken replies on. She reads her verdict aloud.' : 'Spoken replies off. Turn on and she reads her verdict aloud.'}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
+                voiceOn
+                  ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
+                  : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]'
+              }`}
+            >
+              {voiceOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+              <span>{voiceOn ? 'Voice on' : 'Voice off'}</span>
+            </button>
+          )}
+        </div>
         <span className="micro-label hidden shrink-0 text-[var(--text-faint)] min-[560px]:inline">
           {submitOnEnter ? 'Enter to run · Shift+Enter new line' : 'Button to run'}
         </span>

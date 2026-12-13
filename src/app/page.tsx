@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Clock, KeyRound, Moon, Plus, Sun, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Clock, FileText, History, KeyRound, Layers, MessageSquare, Moon, Plus, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -10,6 +10,15 @@ import { Footer } from '@/components/Footer';
 import { ModelPicker, type ProviderKeyStatus } from '@/components/ModelPicker';
 import { PipelineStatus } from '@/components/PipelineStatus';
 import { parseAuditAnswer } from '@/lib/audit';
+import {
+  agentLineForTurn,
+  depthConfirmation,
+  filterConfirmation,
+  greetingForHour,
+  homeLine,
+  spokenLineForTurn,
+  verdictCounts,
+} from '@/lib/agent';
 import { checkClaim } from '@/lib/check';
 import type {
   AskMode,
@@ -164,7 +173,7 @@ const DIAGNOSTICS: Array<{
     id: 'D01',
     kind: 'True claim',
     question: 'What is the boiling point of liquid nitrogen in Kelvin?',
-    expect: 'Expect a solid gutter: a number a fetched passage can confirm.',
+    expect: 'Expect a solid trail: a number a fetched passage can confirm.',
     gutter: 'solid',
     colour: 'var(--verified)',
   },
@@ -172,7 +181,7 @@ const DIAGNOSTICS: Array<{
     id: 'D02',
     kind: 'False premise',
     question: 'Why did Einstein fail maths in school?',
-    expect: 'Expect the premise rejected above the answer, in red ink.',
+    expect: 'Expect her to stop and correct the premise first.',
     gutter: 'stop',
     colour: 'var(--danger)',
   },
@@ -180,7 +189,7 @@ const DIAGNOSTICS: Array<{
     id: 'D03',
     kind: 'Unverifiable',
     question: 'What exact words did Shakespeare speak on the last day of his life?',
-    expect: 'Expect an empty receipt void and an honest I do not know.',
+    expect: 'Expect an honest I do not know, with nothing invented.',
     gutter: 'dashed',
     colour: 'var(--warning)',
   },
@@ -321,7 +330,7 @@ function ModeSwitch({
             inputMode === 'ask' ? 'text-[var(--on-accent)] opacity-80' : 'text-[var(--text-muted)]'
           }`}
         >
-          Question in, checked ledger out
+          Ask, and I will sniff out the proof
         </span>
       </button>
       <button
@@ -411,12 +420,12 @@ function MemoryBar({
       <div className="flex items-start gap-3">
         <p className="shrink-0 pt-1.5">
           <span className="sec-code text-[var(--accent)]">MEM</span>{' '}
-          <span className="micro-label text-[var(--text-faint)]">Memory · {lines.length}</span>
+          <span className="micro-label text-[var(--text-faint)]">What I am carrying · {lines.length}</span>
         </p>
         {lines.length === 0 ? (
           <p className="pt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
-            Nothing carried yet. After an answer, the question and direct
-            answer appear here as deletable tokens.
+            Nothing carried yet. After I answer, what you asked and what I
+            concluded appear here. Delete a line and I drop it.
           </p>
         ) : (
           <ul className="flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto md:max-h-[76px] md:flex-wrap md:overflow-y-auto">
@@ -500,9 +509,9 @@ function TickRuler() {
           style={{ height: i % 10 === 0 ? 11 : i % 5 === 0 ? 8 : 5, opacity: i % 5 === 0 ? 1 : 0.55 }}
         />
       ))}
-      <span className="absolute top-[2px] left-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]">00</span>
-      <span className="absolute top-[2px] left-1/2 -translate-x-1/2 font-mono text-[9px] tabular-nums text-[var(--text-faint)]">SPINE</span>
-      <span className="absolute top-[2px] right-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]">100</span>
+      <span className="absolute top-[2px] left-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]"></span>
+      <span className="absolute top-[2px] left-1/2 -translate-x-1/2 font-mono text-[9px] tabular-nums text-[var(--text-faint)]">the trail</span>
+      <span className="absolute top-[2px] right-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]"></span>
     </div>
   );
 }
@@ -529,6 +538,17 @@ export default function HomePage() {
   const [threadsOpen, setThreadsOpen] = useState<boolean>(false);
   const [askFocused, setAskFocused] = useState<boolean>(false);
   const [showAvatarSheet, setShowAvatarSheet] = useState<boolean>(false);
+  /* v4 agent presence: voice in/out, her spoken line, time-aware greeting. */
+  const [voiceOn, setVoiceOn] = useState<boolean>(false);
+  const [listening, setListening] = useState<boolean>(false);
+  const [speaking, setSpeaking] = useState<boolean>(false);
+  const [agentNotice, setAgentNotice] = useState<string | null>(null);
+  const [hour, setHour] = useState<number>(12);
+  const spokenTurnRef = useRef<string | null>(null);
+  useEffect(() => {
+    setHour(new Date().getHours());
+    try { setVoiceOn(localStorage.getItem('aletheia.voice.v1') === 'on'); } catch { /* ignore */ }
+  }, []);
   useEffect(() => { setShowAvatarSheet(window.location.search.includes('avatar-states=1')); }, []);
 
   useEffect(() => {
@@ -735,12 +755,14 @@ export default function HomePage() {
         forcedMode?: AskMode;
         kind?: TurnKind;
         filtersOverride?: SearchFilters;
+        depthOverride?: Depth;
       } = {}
     ) => {
       const query = rawQuery.trim();
       if (!query || isStreaming) return;
       const kind: TurnKind = options.kind ?? inputMode;
       const turnFilters = options.filtersOverride ?? filters;
+      const turnDepth = options.depthOverride ?? depth;
 
       const mode: AskMode =
         options.forcedMode ??
@@ -752,7 +774,7 @@ export default function HomePage() {
         id: newTurnId,
         query,
         kind,
-        depth,
+        depth: turnDepth,
         filters: turnFilters,
         status: 'rewriting',
         rewrittenQueries: [],
@@ -831,7 +853,7 @@ export default function HomePage() {
             threadId: targetThreadId,
             history,
             kind,
-            depth,
+            depth: turnDepth,
             filters: turnFilters,
             model: mode === 'extractive' ? 'extractive:live' : selectedModel,
             mode,
@@ -1065,6 +1087,47 @@ export default function HomePage() {
 
   const keysSet = hasAnyByoKey || Boolean(byoTavilyKey);
 
+  /* Instructions she confirms back, Friday-style. */
+  const confirmDepth = (next: Depth) => {
+    setDepth(next);
+    setAgentNotice(depthConfirmation(next));
+  };
+  const confirmFilters = (next: SearchFilters) => {
+    setFilters(next);
+    setAgentNotice(filterConfirmation(next.officialOnly, next.pastYear));
+  };
+  const speakLine = useCallback((text: string) => {
+    try {
+      if (!('speechSynthesis' in window)) {
+        setAgentNotice('Spoken replies are not available in this browser. I will keep answering in text.');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.02;
+      utter.onstart = () => setSpeaking(true);
+      utter.onend = () => setSpeaking(false);
+      utter.onerror = () => setSpeaking(false);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setSpeaking(false);
+    }
+  }, []);
+  const toggleVoice = () => {
+    setVoiceOn((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('aletheia.voice.v1', next ? 'on' : 'off'); } catch { /* ignore */ }
+      if (!next) {
+        try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+        setSpeaking(false);
+        setAgentNotice('Voice off. Text only from here.');
+      } else {
+        setAgentNotice('Voice on. I will read my verdict aloud when a run finishes. Nothing plays until then.');
+      }
+      return next;
+    });
+  };
+
   /* Header system readout, from real pipeline state of the last turn. */
   const lastTurn = activeThread?.turns[activeThread.turns.length - 1];
   const systemState = !lastTurn || lastTurn.status === 'completed'
@@ -1083,6 +1146,8 @@ export default function HomePage() {
   /* Avatar mood, wired to the same real pipeline state. Completed turns
      read their actual verdicts: premise, weak, not found, or verified. */
   const avatarState: AvatarState = (() => {
+    if (listening) return 'listening';
+    if (speaking) return 'speaking';
     if (!lastTurn) return askFocused ? 'attentive' : 'idle';
     if (lastTurn.status === 'error') return 'error';
     if (lastTurn.status === 'searching' || lastTurn.status === 'rewriting')
@@ -1106,6 +1171,14 @@ export default function HomePage() {
     }
     return 'idle';
   })();
+
+  /* Spoken verdict: only when the user turned voice on, once per turn. */
+  useEffect(() => {
+    if (!voiceOn || !lastTurn || lastTurn.status !== 'completed') return;
+    if (spokenTurnRef.current === lastTurn.id) return;
+    spokenTurnRef.current = lastTurn.id;
+    speakLine(spokenLineForTurn(lastTurn));
+  }, [voiceOn, lastTurn, speakLine]);
 
   const providerKeyStatus = useMemo<Record<ByoProvider, ProviderKeyStatus>>(() => {
     const providers: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
@@ -1143,8 +1216,8 @@ export default function HomePage() {
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text)]">
       {/* Command rail: desktop only, plain word beside every code.
           Phone uses the top bar and thumb bar instead. */}
-      <aside aria-label="Sections" className="sticky top-0 hidden h-screen w-[88px] shrink-0 flex-col border-r border-[var(--border-strong)] bg-[var(--surface)] lg:flex">
-        <div className="flex h-[57px] items-center justify-center border-b border-[var(--border-strong)]">
+      <aside aria-label="Sections" className="fox-dock sticky top-0 hidden h-screen w-[96px] shrink-0 flex-col lg:flex">
+        <div className="flex h-[72px] items-center justify-center">
           <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia avatar, go to ask box" title={AVATAR_LINES[avatarState]}>
             <AletheiaAvatar state={avatarState} size={46} />
           </button>
@@ -1152,7 +1225,7 @@ export default function HomePage() {
         <nav className="relative">
           <span
             aria-hidden="true"
-            className="rail-indicator absolute top-0 left-0 h-16 w-[4px] bg-[var(--accent)]"
+            className="rail-indicator absolute top-0 right-2 h-16 w-[5px] rounded-full bg-[var(--accent)]"
             style={{ transform: `translateY(${railIndex * 64}px)` }}
           />
           {railItems.map((item, idx) => (
@@ -1178,7 +1251,7 @@ export default function HomePage() {
             <br />
             Esc close
           </p>
-          <p className="micro-label mt-2 text-[var(--text-faint)]">Axis Y</p>
+          <p className="micro-label mt-2 text-[var(--text-faint)]">her den</p>
         </div>
       </aside>
       <div
@@ -1205,7 +1278,9 @@ export default function HomePage() {
                 className={`h-[7px] w-[7px] ${systemState === 'IDLE' ? '' : 'state-tick'}`}
                 style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }}
               />
-              <span className="micro-label text-[var(--text-muted)]">System · {systemState === 'IDLE' ? 'Ready' : systemState}</span>
+              <span className="text-[12px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+                {listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}
+              </span>
             </span>
           </button>
 
@@ -1226,11 +1301,11 @@ export default function HomePage() {
             {threadsOpen && (
               <div className="fixed top-[54px] left-3 z-40 lg:left-[100px] max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)]">
                 <p className="micro-label border-b border-[var(--border)] px-3 py-2 text-[var(--text-faint)]">
-                  Saved in this browser
+                  Past conversations, saved in this browser
                 </p>
                 {threads.length === 0 ? (
                   <p className="px-3 py-3 text-[12.5px] text-[var(--text-muted)]">
-                    No threads yet. Ask a question and it lands here.
+                    No conversations yet. Talk to me and it lands here.
                   </p>
                 ) : (
                   threads.map((thread) => (
@@ -1278,9 +1353,9 @@ export default function HomePage() {
 
           <UtilityControls
             depth={depth}
-            setDepth={setDepth}
+            setDepth={confirmDepth}
             filters={filters}
-            setFilters={setFilters}
+            setFilters={confirmFilters}
           />
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -1352,69 +1427,106 @@ export default function HomePage() {
       {!activeThread ? (
         <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
-          {/* Avatar host: the face of the instrument, plain words first */}
-          <div className="boot mb-6 flex items-center gap-4" style={{ ['--d' as string]: '0ms' }}>
-            <button
-              type="button"
-              onClick={() => focusAskBox(inputMode)}
-              aria-label="Aletheia avatar, go to ask box"
-              className="shrink-0"
-            >
-              <AletheiaAvatar state={avatarState} size={104} />
-            </button>
-            <div className="relative max-w-[560px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3">
-              <span aria-hidden="true" className="absolute top-1/2 -left-[7px] h-[12px] w-[12px] -translate-y-1/2 rotate-45 border-b border-l border-[var(--border-strong)] bg-[var(--surface)]" />
-              <p aria-live="polite" className="text-[15px] leading-relaxed text-[var(--text)]">
-                {AVATAR_LINES[avatarState]}
-              </p>
-              <p className="micro-label mt-1.5 text-[var(--text-faint)]">
-                Aletheia · truth sentinel · {avatarState}
-              </p>
+          {/* Agent stage: talk to her first, ledger proof underneath. */}
+          <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
+            <TickRuler />
+            <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
+              <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
+                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="shrink-0">
+                  <AletheiaAvatar state={avatarState} size={168} />
+                </button>
+                <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
+                <p className="flex items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
+                  <span aria-hidden="true" className={`h-[7px] w-[7px] ${listening || speaking || isStreaming ? 'state-tick' : ''}`} style={{ backgroundColor: listening ? 'var(--danger)' : 'var(--verified)' }} />
+                  {listening ? 'Listening to you' : speaking ? 'Speaking' : isStreaming ? 'Working on it' : 'Ready when you are'}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <h1 className="display-type text-[32px] leading-[1.12] font-semibold min-[560px]:text-[44px]">
+                  {greetingForHour(hour)}
+                </h1>
+                <div className="speech-bubble agent-line-in relative mt-4 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4" aria-live="polite">
+                  <p className="text-[16px] leading-relaxed text-[var(--text)]">
+                    {agentNotice ?? homeLine({ threadCount: threads.length, memoryCount: 0, keysSet })}
+                  </p>
+                  <p className="micro-label mt-1.5 text-[var(--text-faint)]">Aletheia</p>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
+                  {[
+                    { icon: MessageSquare, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
+                    { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
+                    { icon: Layers, label: 'Go deep on the next one', action: () => { confirmDepth('deep'); focusAskBox(inputMode); } },
+                    { icon: History, label: 'What do you remember?', action: () => {
+                        setAgentNotice(threads.length === 0
+                          ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'
+                          : `I have ${threads.length} past ${threads.length === 1 ? 'conversation' : 'conversations'} saved in this browser, listed below. Open one and I pick up where we left off.`);
+                        document.getElementById('recent-threads')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      } },
+                  ].map((chip) => (
+                    <button key={chip.label} type="button" onClick={chip.action} className="command-chip inline-flex min-h-[44px] items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]">
+                      <chip.icon className="h-4 w-4" aria-hidden="true" />
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-5">
+                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document and I will check it claim by claim.' : 'Ask mode. One question, checked ledger out.'); }} />
+                  <div className="mt-3">
+                    <AskBox
+                      variant="home"
+                      selectedModel={selectedModel}
+                      isStreaming={isStreaming}
+                      onSubmit={(q) => submitQuestion(q)}
+                      keySource={selectedKeySource}
+                      onOpenKeySettings={() => setSettingsOpen(true)}
+                      disabledReason={askDisabledReason}
+                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask her'}
+                      rows={inputMode === 'paste' ? 7 : 3}
+                      submitOnEnter={inputMode === 'ask'}
+                      voiceOn={voiceOn}
+                      onToggleVoice={toggleVoice}
+                      onListeningChange={setListening}
+                      onVoiceNote={setAgentNotice}
+                      placeholder={inputMode === 'paste' ? 'Paste any text here. A ChatGPT answer, an email, a news claim. I will check each factual claim and mark it in place.' : 'Talk to Aletheia. Ask anything factual...'}
+                    />
+                  </div>
+                  {inputMode === 'paste' && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Up to 12 claims per document. Opinions get labelled not checkable, never forced into a verdict.</p>
+                  )}
+                  {askDisabledReason && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">{askDisabledReason}</p>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-            <div className="boot max-w-[760px]" style={{ ['--d' as string]: '0ms' }}>
+          </section>
+
+          {/* Proof pitch, secondary now: the ledger under the conversation. */}
+          <div className="mt-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <div className="max-w-[760px]">
               <p className="micro-label flex items-center gap-3 text-[var(--accent)]">
                 <span aria-hidden="true" className="h-px w-8 bg-[var(--accent)]" />
-                SEC.00 · AI answer engine · double-entry truth ledger
+                How I prove it · follow the trail
               </p>
-              <h1 className="display-type mt-3 text-[32px] leading-[1.1] font-semibold min-[560px]:text-[48px]">
-                The AI answer engine that{' '}
-                <span className="text-[var(--accent)]">proves</span> every step
-                from live sources and admits what it cannot verify.
-              </h1>
-              <p className="mt-3 max-w-[62ch] text-[15.5px] leading-relaxed text-[var(--text-muted)]">
-                Type a question below, or paste any text to check it. Claims
-                sit on the left, the exact source passage on the right. The
-                line between them is the verdict: solid means proven, dashed
-                means weak, a red stop means not found.
-              </p>
-              <p className="mt-2 font-mono text-[11px] tracking-[0.06em] text-[var(--text-faint)] uppercase">
-                Fig.01 · Spine reading · Axis X claim to receipt
+              <h2 className="display-type mt-3 text-[26px] leading-[1.15] font-semibold min-[560px]:text-[34px]">
+                I <span className="text-[var(--accent)]">prove</span> every step from live sources, and admit what I cannot verify.
+              </h2>
+              <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-[var(--text-muted)]">
+                Claims sit on the left, the exact source passage on the right. The line between them is the verdict: solid means proven, dashed means weak, a red stop means not found.
               </p>
             </div>
-            <dl
-              style={{ ['--d' as string]: '140ms' }}
-              aria-label="How to read the gutter"
-              className="boot grid grid-cols-3 gap-x-5 font-mono text-[11px] text-[var(--text-muted)]"
-            >
+            <dl aria-label="How to read the trail" className="grid grid-cols-3 gap-x-5 font-mono text-[11px] text-[var(--text-muted)]">
               <div>
                 <span aria-hidden="true" className="relative block h-[3px] w-14 bg-[var(--verified)]"><span className="absolute top-1/2 left-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 border-2 border-[var(--verified)] bg-[var(--verified)]" /></span>
-                <dt className="mt-1.5 tracking-[0.08em] uppercase">Solid</dt>
-                <dd>Verified</dd>
+                <dt className="mt-1.5 tracking-[0.08em] uppercase">Solid</dt><dd>Verified</dd>
               </div>
               <div>
                 <span aria-hidden="true" className="relative block w-14 border-t-[3px] border-dashed border-[var(--warning)]"><span className="absolute top-0 left-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 border-2 border-[var(--warning)] bg-[var(--warning)]" /></span>
-                <dt className="mt-1.5 tracking-[0.08em] uppercase">Dashed</dt>
-                <dd>Weak check</dd>
+                <dt className="mt-1.5 tracking-[0.08em] uppercase">Dashed</dt><dd>Weak check</dd>
               </div>
               <div>
-                <span aria-hidden="true" className="relative block h-[3px] w-14 bg-[var(--danger)]">
-                  <span className="absolute top-1/2 left-[46%] h-[22px] w-[3px] -translate-y-1/2 bg-[var(--danger)]" />
-                  <span className="absolute top-1/2 left-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 border-2 border-[var(--danger)] bg-[var(--bg-canvas)]" />
-                </span>
-                <dt className="mt-1.5 tracking-[0.08em] uppercase">T-bar</dt>
-                <dd>Not found</dd>
+                <span aria-hidden="true" className="relative block h-[3px] w-14 bg-[var(--danger)]"><span className="absolute top-1/2 left-[46%] h-[22px] w-[3px] -translate-y-1/2 bg-[var(--danger)]" /><span className="absolute top-1/2 left-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 border-2 border-[var(--danger)] bg-[var(--bg-canvas)]" /></span>
+                <dt className="mt-1.5 tracking-[0.08em] uppercase">T-bar</dt><dd>Not found</dd>
               </div>
             </dl>
           </div>
@@ -1423,7 +1535,7 @@ export default function HomePage() {
           <section
             aria-label="Ask ledger"
             style={{ ['--d' as string]: '220ms' }}
-            className="instrument-frame boot-frame boot mt-8 border border-[var(--border-strong)] bg-[var(--surface)]"
+            className="instrument-frame boot mt-8 border border-[var(--border)] bg-[var(--surface)]"
           >
             <TickRuler />
             <div
@@ -1431,52 +1543,29 @@ export default function HomePage() {
               className="hidden border-b border-[var(--border-strong)] md:grid md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
             >
               <p className="px-4 py-2">
-                <span className="sec-code text-[var(--accent)]">SEC.01</span>{' '}
-                <span className="micro-label text-[var(--text-faint)]">Row 00 · Claim / question</span>
+                <span className="sec-code text-[var(--accent)]">Trail 01</span>{' '}
+                <span className="micro-label text-[var(--text-faint)]">How I work</span>
               </p>
               <span className="relative flex items-center justify-center bg-[var(--void)]">
                 <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-[var(--border-strong)]" />
                 <span aria-hidden="true" className="relative h-[7px] w-[7px] border-2 border-[var(--text-faint)] bg-[var(--void)]" />
               </span>
               <p className="px-4 py-2">
-                <span className="sec-code text-[var(--accent)]">SEC.02</span>{' '}
-                <span className="micro-label text-[var(--text-faint)]">Instrument readout</span>
+                <span className="sec-code text-[var(--accent)]">Trail 02</span>{' '}
+                <span className="micro-label text-[var(--text-faint)]">My current setup</span>
               </p>
             </div>
 
             <div className="grid border-b border-[var(--border)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
               <div className="px-4 py-4">
-                <ModeSwitch inputMode={inputMode} setInputMode={setInputMode} />
-                <div className="mt-3">
-                  <AskBox
-                    variant="home"
-                    selectedModel={selectedModel}
-                    isStreaming={isStreaming}
-                    onSubmit={(q) => submitQuestion(q)}
-                    keySource={selectedKeySource}
-                    onOpenKeySettings={() => setSettingsOpen(true)}
-                    disabledReason={askDisabledReason}
-                    submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask'}
-                    rows={inputMode === 'paste' ? 7 : 3}
-                    submitOnEnter={inputMode === 'ask'}
-                    placeholder={
-                      inputMode === 'paste'
-                        ? 'Paste any text here. A ChatGPT answer, an email, a news claim. Each factual claim is checked against live sources and marked in place.'
-                        : undefined
-                    }
-                  />
-                </div>
-                {inputMode === 'paste' && (
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
-                    Up to 12 claims are checked per paste. Opinions are
-                    labelled not checkable, never forced into a verdict.
-                  </p>
-                )}
-                {askDisabledReason && (
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">
-                    {askDisabledReason}
-                  </p>
-                )}
+                <p className="text-[15px] leading-relaxed text-[var(--text-soft)]">
+                  Talk to me above. When I answer, my verdict comes first in plain words, then the trail underneath: every claim, its exact fetched passage, and the code check that passed or failed.
+                </p>
+                <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                  <li><span className="font-medium text-[var(--text)]">Ask</span> and I break it into claims, fetch live sources, check numbers, dates and names in code.</li>
+                  <li><span className="font-medium text-[var(--text)]">Hand me text</span> and I strike wrong figures, bracket what I cannot back, underline what holds.</li>
+                  <li><span className="font-medium text-[var(--text)]">False premise?</span> I stop you first, with proof, instead of playing along.</li>
+                </ul>
               </div>
               <DiagnosticGutter kind="dashed" colour="var(--border-strong)" />
               <div className="bg-[var(--surface-subtle)] px-4 py-4">
@@ -1568,9 +1657,7 @@ export default function HomePage() {
                   )}
                 </div>
                 <p className="mt-3 border-t border-[var(--border)] pt-3 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
-                  Depth is how hard it searches before answering. Official
-                  only and Past year limit which sources count. Leave them
-                  as they are if unsure, Checked works for most questions.
+                  Tell me how hard to search with Quick, Checked or Deep above. Official only and Past year limit which sources I count. Unsure? Leave it on Checked, it suits most questions.
                 </p>
                 <p className="mt-2 text-[12px] leading-relaxed text-[var(--text-faint)]">
                   Keys are stored only in this browser and sent only with your
@@ -1585,12 +1672,12 @@ export default function HomePage() {
               className="hidden border-b border-[var(--border)] md:grid md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
             >
               <p className="px-4 py-2">
-                <span className="sec-code text-[var(--accent)]">SEC.03</span>{' '}
+                <span className="sec-code text-[var(--accent)]">Trail 03</span>{' '}
                 <span className="micro-label text-[var(--text-faint)]">Diagnostics · run to check</span>
               </p>
               <span className="bg-[var(--void)]" />
               <p className="px-4 py-2">
-                <span className="sec-code text-[var(--accent)]">SEC.04</span>{' '}
+                <span className="sec-code text-[var(--accent)]">Trail 04</span>{' '}
                 <span className="micro-label text-[var(--text-faint)]">Expected receipt behaviour</span>
               </p>
             </div>
@@ -1626,9 +1713,9 @@ export default function HomePage() {
           </section>
 
           {threads.length > 0 && (
-            <section id="recent-threads" className="mt-10" aria-label="Recent threads">
+            <section id="recent-threads" className="mt-10" aria-label="Past conversations">
               <div className="mb-1 flex items-center justify-between">
-                <h2 className="micro-label text-[var(--text-muted)]">Recent threads</h2>
+                <h2 className="micro-label text-[var(--text-muted)]">Past conversations with Aletheia</h2>
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                   {threads.length} saved locally
                 </span>
@@ -1695,6 +1782,80 @@ export default function HomePage() {
                       idx > 0 ? 'border-t border-[var(--border-strong)] pt-8' : undefined
                     }
                   >
+                    {/* Conversation first: you said, she answered. Proof below. */}
+                    <div className="mb-5 space-y-4">
+                      <div className="flex justify-end">
+                        <div className="max-w-[min(640px,92%)] border border-[var(--border-strong)] bg-[var(--accent-subtle)] px-4 py-3">
+                          <p className="micro-label mb-1 text-[var(--accent)]">You</p>
+                          <p className="text-[15.5px] leading-relaxed text-[var(--text)]">
+                            {turn.kind === 'paste'
+                              ? `Here, check this document for me. (${turn.query.length.toLocaleString()} characters)`
+                              : turn.query}
+                          </p>
+                          {turn.kind === 'paste' && (
+                            <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[var(--text-muted)]">{turn.query}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-3">
+                        <span className="shrink-0 pt-0.5">
+                          <AletheiaAvatar
+                            state={
+                              isLastTurn
+                                ? avatarState
+                                : turn.status === 'error'
+                                  ? 'error'
+                                  : verdictCounts(turn).premise
+                                    ? 'premise'
+                                    : verdictCounts(turn).notFound > 0
+                                      ? 'notfound'
+                                      : verdictCounts(turn).weak > 0
+                                        ? 'weak'
+                                        : 'verified'
+                            }
+                            size={64}
+                          />
+                        </span>
+                        <div className="agent-line-in min-w-0 max-w-[760px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3" aria-live={isLastTurn ? 'polite' : undefined}>
+                          <p className="micro-label mb-1 text-[var(--accent)]">Aletheia</p>
+                          <p className="text-[16px] leading-relaxed text-[var(--text)]">
+                            {agentLineForTurn(
+                              turn,
+                              isLastTurn && turn.status === 'completed'
+                                ? memoryLines(activeThread).filter((l) => !(activeThread.deletedMemoryIds ?? []).includes(l.id)).length
+                                : 0
+                            )}
+                          </p>
+                          {turn.status === 'completed' && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {(verdictCounts(turn).notFound > 0 || verdictCounts(turn).weak > 0) && turn.depth !== 'deep' && (
+                                <button
+                                  type="button"
+                                  disabled={isStreaming}
+                                  onClick={() => submitQuestion(turn.query, { kind: turn.kind ?? 'ask', depthOverride: 'deep' })}
+                                  className="command-chip inline-flex min-h-[40px] items-center border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-[13px] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                                >
+                                  Yes, dig deeper
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => speakLine(spokenLineForTurn(turn))}
+                                className="command-chip inline-flex min-h-[40px] items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              >
+                                <Volume2 className="h-4 w-4" aria-hidden="true" />
+                                Hear it
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <p className="micro-label flex items-center gap-3 pt-1 text-[var(--text-faint)]">
+                        <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
+                        Proof ledger
+                        <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
+                      </p>
+                    </div>
                     {/* Query locks as the ledger header. */}
                     <div className="instrument-frame mb-4 border border-[var(--border-strong)] bg-[var(--surface)]">
                       <TickRuler />
@@ -1710,7 +1871,7 @@ export default function HomePage() {
                           {turn.mode === 'extractive' && turn.kind !== 'paste' ? ' · extractive' : ''}
                         </p>
                       </div>
-                      <h1 className="display-type px-4 py-3.5 text-[26px] leading-[1.18] font-semibold min-[560px]:text-[34px]">
+                      <h1 className="display-type px-4 py-3 text-[20px] leading-[1.22] font-semibold min-[560px]:text-[24px]">
                         {turn.kind === 'paste'
                           ? 'Pasted document, checked claim by claim'
                           : turn.query}
@@ -1763,7 +1924,7 @@ export default function HomePage() {
               />
               <div className="px-4 py-3 md:px-6">
                 <div className="grid gap-3 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-                  <ModeSwitch inputMode={inputMode} setInputMode={setInputMode} />
+                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document.' : 'Ask mode. What next?'); }} />
                   <AskBox
                     variant="followup"
                     selectedModel={selectedModel}
@@ -1774,12 +1935,16 @@ export default function HomePage() {
                     onOpenKeySettings={() => setSettingsOpen(true)}
                     disabledReason={askDisabledReason}
                     submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
+                    voiceOn={voiceOn}
+                    onToggleVoice={toggleVoice}
+                    onListeningChange={setListening}
+                    onVoiceNote={setAgentNotice}
                     rows={inputMode === 'paste' ? 5 : 1}
                     submitOnEnter={inputMode === 'ask'}
                     placeholder={
                       inputMode === 'paste'
-                        ? 'Paste text to check claim by claim...'
-                        : undefined
+                        ? 'Paste text, I will check it claim by claim...'
+                        : 'Talk to Aletheia. What next?'
                     }
                   />
                 </div>

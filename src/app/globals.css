@@ -2,90 +2,103 @@
 @source "..";
 
 /*
-  Aletheia Ledger tokens. Futuristic by precision, not decoration:
-  dark-first instrument canvas, hairline rules, one steel-blue accent,
-  semantic status colours only. No gradients, glow, glass, or shadows
-  (focus rings excepted). Radii closed set: 0 to 3px.
-  Light mode is the same instrument in daylight, not an inversion.
+  Aletheia fox den tokens. Palette taken from her: cream chest paper,
+  warm ink-brown text, fox orange primary, deep forest green secondary,
+  soft amber highlights. No gradients, glow, glass or neon. Generous
+  radii, soft warm shadows. Dark is a warm brown-green night forest.
 */
 :root {
-  --bg-canvas: #e9eff3;
+  --bg-canvas: #faf3e7;
   --background: var(--bg-canvas);
-  --surface: #f7fafc;
-  --surface-subtle: #e4e8ea;
+  --surface: #fffaf1;
+  --surface-subtle: #f6ead6;
   --surface-muted: var(--surface-subtle);
-  --void: #e8ebec;
-  --border: #ccd2d6;
-  --border-strong: #98a2a9;
-  --text: #13181c;
+  --void: #f3e7d3;
+  --border: #e8d7bd;
+  --border-strong: #d3b98f;
+  --text: #3b2820;
   --foreground: var(--text);
-  --text-soft: #2c343a;
-  --text-muted: #525d64;
+  --text-soft: #544034;
+  --text-muted: #7a6252;
   --muted-foreground: var(--text-muted);
-  --text-faint: #7d878e;
-  --accent: #0f5f8c;
-  --accent-hover: #0a4a6e;
-  --accent-subtle: #dcebf3;
-  --accent-border: #8fb8cf;
-  --on-accent: #ffffff;
-  --direct-bg: #13181c;
-  --direct-text: #eef0f1;
-  --direct-muted: #9aa6ad;
-  --on-direct-verified: #4cc38a;
-  --on-direct-warning: #e0a458;
-  --on-direct-danger: #f0736b;
-  --verified: #14714a;
-  --warning: #92580a;
-  --warning-subtle: #f7ecd8;
-  --warning-border: #d9bd85;
-  --danger: #b3261e;
-  --danger-subtle: #f9e8e7;
-  --danger-border: #dfa49f;
-  --mark-bg: #f3d98b;
-  --mark-text: #13181c;
-  --overlay: rgb(19 24 28 / 0.48);
-  --selection-bg: #b9cdf3;
-  --selection-text: #13181c;
-  --scrollbar: #aeb7bc;
-  --radius: 2px;
+  --text-faint: #a58a73;
+  --accent: #c65a1e;
+  --accent-hover: #a84a15;
+  --accent-subtle: #fbe7d3;
+  --accent-border: #eda76f;
+  --on-accent: #fffaf1;
+  --forest: #2e5d3a;
+  --forest-subtle: #e2efe0;
+  --direct-bg: #2e4a33;
+  --direct-text: #fdf6e9;
+  --direct-muted: #c4d6bf;
+  --on-direct-verified: #9fe0ae;
+  --on-direct-warning: #f4c97a;
+  --on-direct-danger: #ffb0a3;
+  --verified: #2e7d46;
+  --warning: #9a6208;
+  --warning-subtle: #f9ecd2;
+  --warning-border: #e3c07e;
+  --danger: #b23a2e;
+  --danger-subtle: #fbe9e2;
+  --danger-border: #e8ab9c;
+  --mark-bg: #f6d488;
+  --mark-text: #3b2820;
+  --overlay: rgb(59 40 32 / 0.45);
+  --selection-bg: #f6cf9f;
+  --selection-text: #3b2820;
+  --scrollbar: #d8bf9c;
+  --radius: 14px;
+  --shadow-soft: 0 10px 30px rgb(120 72 32 / 0.10), 0 2px 6px rgb(120 72 32 / 0.08);
+  --shadow-lift: 0 16px 40px rgb(120 72 32 / 0.14), 0 3px 8px rgb(120 72 32 / 0.10);
+  --avatar-plate: #f6ead6;
+  --avatar-void: #efe0c8;
+  --avatar-feature: #3b2820;
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg-canvas: #060a0f;
-  --surface: #0b1118;
-  --surface-subtle: #101922;
-  --void: #080d13;
-  --border: #1c2836;
-  --border-strong: #38506b;
-  --text: #e8ebed;
-  --text-soft: #c9d0d5;
-  --text-muted: #98a3ab;
-  --text-faint: #68737c;
-  --accent: #63b8d8;
-  --accent-hover: #8ccbe4;
-  --accent-subtle: #10222f;
-  --accent-border: #2c5a74;
-  --on-accent: #04121c;
-  --direct-bg: #e8ebed;
-  --direct-text: #10141a;
-  --direct-muted: #525d64;
-  --on-direct-verified: #14714a;
-  --on-direct-warning: #92580a;
-  --on-direct-danger: #b3261e;
-  --verified: #4cc38a;
-  --warning: #e0a458;
-  --warning-subtle: #2b2111;
-  --warning-border: #6e5626;
-  --danger: #f0736b;
-  --danger-subtle: #2e1715;
-  --danger-border: #7c3a35;
+  --bg-canvas: #1d241c;
+  --surface: #27301f;
+  --surface-subtle: #313d27;
+  --void: #232c1e;
+  --border: #43513a;
+  --border-strong: #5d7050;
+  --text: #fdf3e0;
+  --text-soft: #f0dfc2;
+  --text-muted: #cbb894;
+  --text-faint: #9c8a6d;
+  --accent: #f08a3c;
+  --accent-hover: #ffa25e;
+  --accent-subtle: #4a3421;
+  --accent-border: #9a622f;
+  --on-accent: #2a1a0e;
+  --forest: #9fd0a4;
+  --forest-subtle: #2c4030;
+  --direct-bg: #fdf3e0;
+  --direct-text: #33301f;
+  --direct-muted: #77694f;
+  --on-direct-verified: #2e7d46;
+  --on-direct-warning: #9a6208;
+  --on-direct-danger: #b23a2e;
+  --verified: #7fd69a;
+  --warning: #f0c06a;
+  --warning-subtle: #44381c;
+  --warning-border: #8a6d33;
+  --danger: #ff9d8a;
+  --danger-subtle: #4a2a24;
+  --danger-border: #96544a;
   --mark-bg: #8a6d1f;
   --mark-text: #fff7dd;
-  --overlay: rgb(0 0 0 / 0.66);
-  --selection-bg: #2e4a7d;
-  --selection-text: #e8ebed;
-  --scrollbar: #333b42;
+  --overlay: rgb(10 14 9 / 0.66);
+  --selection-bg: #7a4a22;
+  --selection-text: #fdf3e0;
+  --scrollbar: #4c5a40;
+  --shadow-soft: 0 12px 32px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.24);
+  --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.38), 0 3px 8px rgb(0 0 0 / 0.28);
+  --avatar-plate: #313d27;
+  --avatar-void: #232c1e;
+  --avatar-feature: #fdf3e0;
   color-scheme: dark;
 }
 
@@ -102,9 +115,9 @@
   }
 
   /* One precise sans everywhere; display moments are weight and tracking. */
-  .font-display {
-    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    letter-spacing: -0.02em;
+  .font-display, .display-type, h1, h2 {
+    font-family: var(--font-display), Georgia, serif;
+    letter-spacing: -0.01em;
   }
 
   ::selection {
@@ -486,93 +499,155 @@ button:active { transform: translateY(1px); }
   outline-offset: -2px;
 }
 
-/* ---- Avatar: living truth sentinel. Transform/opacity only. ---- */
-.avatar-root { display: inline-flex; flex: none; }
-.avatar-svg { overflow: visible; }
-.avatar-svg g, .avatar-svg path, .avatar-svg rect, .avatar-svg circle {
-  transform-box: fill-box;
+/* ---- Avatar: Aletheia the fox. Layered puppet parts, spring bones. ---- */
+.avatar-root {
+  position: relative;
+  display: inline-flex;
+  flex: none;
 }
-.avatar-head { transform-origin: center; animation: avatar-breathe 4.2s cubic-bezier(0.2,0,0,1) infinite; }
-@keyframes avatar-breathe {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-2px) scale(1.012); }
+.avatar-fox-stage {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 86%; height: 119%;
+  transform: translate(-50%, -50%);
 }
-.avatar-eyes { transform-origin: center; animation: avatar-blink 4.6s steps(1, end) infinite; }
-@keyframes avatar-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  94%, 96% { transform: scaleY(0.12); }
+.avatar-fox-root, .avatar-fox-head {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
 }
-.avatar-pupils { animation: avatar-saccade 7s cubic-bezier(0.2,0,0,1) infinite; }
-@keyframes avatar-saccade {
-  0%, 22% { transform: translate(0, 0); }
-  28%, 48% { transform: translate(3px, -1px); }
-  54%, 74% { transform: translate(-3px, 1px); }
-  80%, 100% { transform: translate(0, 0); }
+.avatar-fox-root { transform-origin: 42% 98%; }
+.avatar-fox-head { transform-origin: 31% 41%; }
+.avatar-fox-shadow {
+  position: absolute;
+  left: 8%; right: 18%; bottom: 0.5%;
+  height: 3.2%;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.34);
+  filter: blur(3px);
 }
-.avatar-antenna-node { transform-origin: center; animation: avatar-node-pulse 2.8s steps(2, end) infinite; }
-@keyframes avatar-node-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.25); }
+.avatar-fox-lid {
+  position: absolute;
+  width: 7.6%; height: 2.1%;
+  border-radius: 50% 50% 46% 46%;
+  background: #e07a2e;
+  transform-origin: 50% 0%;
+  transform: scaleY(0.25);
+  pointer-events: none;
 }
-.avatar-happy, .avatar-fault, .avatar-mouth-smile, .avatar-mouth-concern, .avatar-stop-rule { opacity: 0; }
-.avatar-paused .avatar-svg * { animation-play-state: paused !important; }
-.avatar-root:hover .avatar-head { animation: avatar-ack 420ms cubic-bezier(0.2,0,0,1) 1; }
-@keyframes avatar-ack {
-  0% { transform: rotate(0deg); }
-  40% { transform: rotate(-3deg) translateY(-2px); }
-  100% { transform: rotate(0deg); }
+.avatar-fox-mouth {
+  position: absolute;
+  left: 25.9%; top: 37.5%;
+  width: 6.2%; height: 3.1%;
+  border-radius: 18% 18% 50% 50%;
+  background: #5e2a22;
+  box-shadow: inset 0 -0.35em 0 #c65b4a;
+  transform-origin: 50% 0%;
+  transform: scale(1, 0.06);
+  opacity: 0;
+  pointer-events: none;
+}
+.avatar-fox-small {
+  border-radius: 50%;
+  overflow: hidden;
+  background: #17202b;
+}
+.avatar-fox-small img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  transform: scale(1.18);
+}
+.avatar-status-dot {
+  position: absolute;
+  right: 9%; bottom: 5%;
+  width: 18%; height: 18%;
+  max-width: 16px; max-height: 16px;
+  min-width: 8px; min-height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-canvas);
+  z-index: 2;
+}
+[data-avatar-size="large"] .avatar-status-dot { right: 11%; bottom: 6%; }
+
+.agent-line-in { animation: boot-settle 360ms cubic-bezier(0.2, 0, 0, 1) both; }
+.command-chip { transition: border-color 160ms cubic-bezier(0.2,0,0,1), background-color 160ms cubic-bezier(0.2,0,0,1), transform 80ms cubic-bezier(0.2,0,0,1); }
+.command-chip:active { transform: translateY(1px); }
+.mic-live { animation: mic-pulse 900ms steps(2, end) infinite; }
+@keyframes mic-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Dignified static pose: state still reads by pose and colour */
+  .mic-live, .agent-line-in { animation: none !important; transition: none !important; }
 }
 
-/* State reactions */
-[data-avatar-state="attentive"] .avatar-pupils { animation: none; transform: translate(0, 2px); }
-[data-avatar-state="attentive"] .avatar-head { animation: avatar-breathe 3s cubic-bezier(0.2,0,0,1) infinite; }
-[data-avatar-state="searching"] .avatar-pupils { animation: avatar-scan 1.15s cubic-bezier(0.2,0,0,1) infinite; }
-[data-avatar-state="deep"] .avatar-pupils { animation: avatar-scan 0.62s cubic-bezier(0.2,0,0,1) infinite; }
-@keyframes avatar-scan {
-  0%, 100% { transform: translate(-4px, 0); }
-  50% { transform: translate(4px, 0); }
+
+/* ---- V11 fox den: warm surfaces over the ledger bones ---- */
+.blueprint-field { background-image: none; }
+body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23c65a1e' fill-opacity='0.05'%3E%3Cellipse cx='36' cy='42' rx='7' ry='6'/%3E%3Cellipse cx='24' cy='32' rx='3.4' ry='4.4' transform='rotate(-18 24 32)'/%3E%3Cellipse cx='33' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='42' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='50' cy='33' rx='3.4' ry='4.4' transform='rotate(18 50 33)'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 144px 144px;
 }
-[data-avatar-state="checking"] .avatar-eyes { animation: avatar-narrow 1.6s cubic-bezier(0.2,0,0,1) infinite; }
-@keyframes avatar-narrow {
-  0%, 100% { transform: scaleY(0.72); }
-  50% { transform: scaleY(0.55); }
+:root[data-theme="dark"] body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23f08a3c' fill-opacity='0.06'%3E%3Cellipse cx='36' cy='42' rx='7' ry='6'/%3E%3Cellipse cx='24' cy='32' rx='3.4' ry='4.4' transform='rotate(-18 24 32)'/%3E%3Cellipse cx='33' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='42' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='50' cy='33' rx='3.4' ry='4.4' transform='rotate(18 50 33)'/%3E%3C/g%3E%3C/svg%3E");
 }
-[data-avatar-state="checking"] .avatar-verdict-node,
-[data-avatar-state="deep"] .avatar-verdict-node { transform-origin: center; animation: avatar-node-pulse 0.9s steps(2, end) infinite; }
-[data-avatar-state="verified"] .avatar-head { animation: avatar-nod 900ms cubic-bezier(0.2,0,0,1) 2; }
-@keyframes avatar-nod {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  45% { transform: translateY(3px) rotate(1.5deg); }
+.instrument-frame::before, .instrument-frame::after { display: none; }
+.instrument-frame { border-radius: 22px; box-shadow: var(--shadow-soft); overflow: clip; }
+.micro-label {
+  font-family: var(--font-sans), sans-serif;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.09em;
 }
-[data-avatar-state="verified"] .avatar-eyes circle,
-[data-avatar-state="verified"] .avatar-pupils { opacity: 0; }
-[data-avatar-state="verified"] .avatar-happy,
-[data-avatar-state="verified"] .avatar-mouth-smile { opacity: 1; }
-[data-avatar-state="verified"] .avatar-mouth-calm { opacity: 0; }
-[data-avatar-state="weak"] .avatar-head,
-[data-avatar-state="notfound"] .avatar-head { animation: avatar-concern 2.4s cubic-bezier(0.2,0,0,1) infinite; }
-@keyframes avatar-concern {
-  0%, 100% { transform: rotate(-2.5deg); }
-  50% { transform: rotate(2.5deg); }
+.sec-code {
+  font-family: var(--font-sans), sans-serif;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+  background: var(--forest-subtle); color: var(--forest);
+  border-radius: 999px; padding: 2px 8px; margin-right: 8px;
+  text-transform: none;
 }
-[data-avatar-state="weak"] .avatar-mouth-concern,
-[data-avatar-state="notfound"] .avatar-mouth-concern { opacity: 1; }
-[data-avatar-state="weak"] .avatar-mouth-calm,
-[data-avatar-state="notfound"] .avatar-mouth-calm { opacity: 0; }
-[data-avatar-state="weak"] .avatar-brow-l { transform: rotate(9deg); transform-origin: right center; }
-[data-avatar-state="weak"] .avatar-brow-r { transform: rotate(-9deg); transform-origin: left center; }
-[data-avatar-state="premise"] .avatar-head { animation: avatar-stop 700ms cubic-bezier(0.2,0,0,1) 1; }
-@keyframes avatar-stop {
-  0% { transform: translateX(0); }
-  30% { transform: translateX(-3px); }
-  60% { transform: translateX(3px); }
-  100% { transform: translateX(0); }
+button, input, textarea, select { border-radius: 12px; }
+button { font-weight: 600; }
+.command-chip {
+  border-radius: 999px !important;
+  box-shadow: 0 3px 10px rgb(120 72 32 / 0.10);
 }
-[data-avatar-state="premise"] .avatar-stop-rule { opacity: 1; }
-[data-avatar-state="premise"] .avatar-mouth-calm { opacity: 0; }
-[data-avatar-state="premise"] .avatar-pupils { animation: none; }
-[data-avatar-state="error"] .avatar-eyes circle,
-[data-avatar-state="error"] .avatar-pupils { opacity: 0; }
-[data-avatar-state="error"] .avatar-fault { opacity: 1; }
-[data-avatar-state="error"] .avatar-head { animation: none; transform: rotate(-2deg); }
-[data-avatar-state="error"] .avatar-antenna-node { animation: state-tick 700ms steps(1, end) infinite; }
+.command-chip:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
+.ask-frame { border-radius: 18px; }
+.ask-frame:focus-within { box-shadow: 0 0 0 3px var(--accent-subtle), var(--shadow-soft); }
+.spine-node, .spine-node-v3 { border-radius: 50%; }
+.ledger-row { border-radius: 6px; }
+.ledger-row:hover { background: var(--surface-subtle); }
+.avatar-fox-small { background: var(--forest-subtle); border: 2px solid var(--accent-border); }
+.avatar-status-dot { border-color: var(--surface); }
+.den-panel {
+  border-radius: 28px;
+  box-shadow: var(--shadow-lift);
+  background: var(--surface);
+}
+:root[data-theme="dark"] .den-panel {
+  background: var(--surface);
+}
+.speech-bubble {
+  position: relative;
+  border-radius: 20px;
+  box-shadow: var(--shadow-soft);
+}
+.speech-bubble::before {
+  content: ""; position: absolute; left: -9px; top: 34px;
+  width: 18px; height: 18px; transform: rotate(45deg);
+  background: inherit; border-left: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  border-bottom-left-radius: 4px;
+}
+@media (max-width: 767px) { .speech-bubble::before { display: none; } }
+.fox-dock { background: var(--forest); color: #fdf6e9; }
+:root[data-theme="dark"] .fox-dock { background: #141b13; }
+.fox-dock .micro-label, .fox-dock p { color: #cfe3c8 !important; }
+.trail-divider {
+  height: 14px; opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14' viewBox='0 0 56 14'%3E%3Cg fill='%23c65a1e'%3E%3Cellipse cx='10' cy='9' rx='3.6' ry='3'/%3E%3Cellipse cx='5' cy='5' rx='1.7' ry='2.2'/%3E%3Cellipse cx='10' cy='4' rx='1.7' ry='2.3'/%3E%3Cellipse cx='15' cy='5' rx='1.7' ry='2.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat-x; background-size: 56px 14px;
+}
+
+.fox-dock nav button { color: #e8f0dd; border-bottom: none; border-radius: 18px; margin: 2px 8px; width: calc(100% - 16px); }
+.fox-dock nav button:hover { background: rgb(253 246 233 / 0.12); color: #fffaf1; }
+.fox-dock nav button[aria-current="true"] { background: #fdf6e9; color: #a84a15; }
+.fox-dock nav button span:first-child { font-family: var(--font-sans), sans-serif; letter-spacing: 0.08em; }

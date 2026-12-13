@@ -1,15 +1,22 @@
 import type { Metadata } from 'next';
-import { Instrument_Sans, JetBrains_Mono } from 'next/font/google';
+import { Fraunces, Nunito_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
 /*
-  Type: one precise sans for claims and UI, mono for receipts, numbers,
-  statuses and tickers. Tabular numerals throughout the mono voice.
+  Type: Fraunces for warm display headings, Nunito Sans for friendly UI
+  and claims, mono only for ledger data, numbers and statuses.
 */
-const instrumentSans = Instrument_Sans({
+const nunitoSans = Nunito_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '600', '700', '800'],
   variable: '--font-sans',
+  display: 'swap',
+});
+
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-display',
   display: 'swap',
 });
 
@@ -26,6 +33,8 @@ const PITCH =
 export const metadata: Metadata = {
   title: 'Aletheia — Every claim traced to its source',
   description: PITCH,
+  // Fox head favicon, embedded in SVG: all text, travels through snapshot push.
+  icons: [{ url: '/icon.svg', type: 'image/svg+xml' }],
   openGraph: {
     title: 'Aletheia — Every claim traced to its source',
     description: PITCH,
@@ -39,10 +48,10 @@ export const metadata: Metadata = {
 };
 
 /*
-  Dark-first instrument canvas: a saved choice wins, otherwise dark.
+  Cream-first fox den: a saved choice wins, otherwise light.
   Set before first paint so there is no flash of the wrong mode.
 */
-const themeInitScript = `(function(){try{var t=localStorage.getItem('aletheia.theme.v1');if(t!=='light'&&t!=='dark'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('aletheia.theme.v1');if(t!=='light'&&t!=='dark'){t='light';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='light';}})();`;
 
 export default function RootLayout({
   children,
@@ -53,7 +62,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${instrumentSans.variable} ${jetbrainsMono.variable}`}
+      className={`${nunitoSans.variable} ${fraunces.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

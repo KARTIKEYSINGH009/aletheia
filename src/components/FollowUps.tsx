@@ -13,9 +13,9 @@ export function FollowUps({ followups, disabled, onSelect }: FollowUpsProps) {
   if (!followups || followups.length === 0) return null;
 
   return (
-    <section aria-label="Follow-up questions" className="mt-7">
+    <section aria-label="Things you can say next" className="mt-7">
       <h3 className="mb-1 flex items-center gap-3 text-[11px] font-semibold tracking-[0.13em] text-[var(--text-muted)] uppercase">
-        <span>Follow-up questions</span>
+        <span>Say this next</span>
         <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
       </h3>
       <div>

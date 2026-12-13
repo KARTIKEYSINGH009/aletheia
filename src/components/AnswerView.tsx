@@ -225,7 +225,7 @@ function ColumnHeads() {
       className="hidden border-b border-[var(--border-strong)] md:grid md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
     >
       <p className="px-4 py-2">
-        <span className="sec-code text-[var(--accent)]">SEC.01</span>{' '}
+        <span className="sec-code text-[var(--accent)]">Trail 01</span>{' '}
         <span className="micro-label text-[var(--text-faint)]">Claim</span>
       </p>
       <span className="relative flex items-center justify-center bg-[var(--void)]">
@@ -233,7 +233,7 @@ function ColumnHeads() {
         <span aria-hidden="true" className="relative h-[7px] w-[7px] border-2 border-[var(--text-faint)] bg-[var(--void)]" />
       </span>
       <p className="px-4 py-2">
-        <span className="sec-code text-[var(--accent)]">SEC.02</span>{' '}
+        <span className="sec-code text-[var(--accent)]">Trail 02</span>{' '}
         <span className="micro-label text-[var(--text-faint)]">Source receipt</span>
       </p>
     </div>
@@ -540,7 +540,7 @@ function LedgerRow({
               ))}
             </div>
             <div className="px-4 py-3.5">
-              <p className="micro-label text-[var(--text-faint)]">Checker readout · code, not opinion</p>
+              <p className="micro-label text-[var(--text-faint)]">The check · code, not opinion</p>
               <ul className="mt-2 space-y-2">
                 {readout.map((line, idx) => (
                   <li
@@ -671,7 +671,7 @@ function DirectBanner({
   return (
     <section aria-label="Direct answer" className="instrument-frame bg-[var(--direct-bg)] px-4 py-4 md:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2><span className="sec-code text-[var(--direct-muted)]">SEC.00</span> <span className="micro-label text-[var(--direct-muted)]">Direct answer · verdict</span></h2>
+        <h2><span className="sec-code text-[var(--direct-muted)]">Trail 00</span> <span className="micro-label text-[var(--direct-muted)]">Direct answer · her verdict</span></h2>
         {counts.total > 0 && (
           <p className="font-mono text-[11.5px] tabular-nums text-[var(--direct-muted)]">
             <span className="text-[var(--on-direct-verified)]">{counts.verified} verified</span>
@@ -954,7 +954,7 @@ function DiffDocument({
   return (
     <section aria-label="Pasted document with audit marks" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2 md:px-5">
-        <h2><span className="sec-code text-[var(--accent)]">SEC.01</span> <span className="micro-label text-[var(--text-muted)]">Document · diff marks</span></h2>
+        <h2><span className="sec-code text-[var(--accent)]">Trail 01</span> <span className="micro-label text-[var(--text-muted)]">Document · diff marks</span></h2>
         <p className="font-mono text-[11px] text-[var(--text-faint)]">
           underline verified · strike + [correction] wrong figure · [brackets] unsupported
         </p>
@@ -998,7 +998,7 @@ function WaitingLedger({ turn }: { turn: Turn }) {
       <ol>
         <li className="grid border-b border-[var(--border)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
           <div className="px-4 py-4">
-            <p><span className="sec-code text-[var(--accent)]">SEC.00</span> <span className="micro-label text-[var(--text-faint)]">Pipeline · live</span></p>
+            <p><span className="sec-code text-[var(--accent)]">Trail 00</span> <span className="micro-label text-[var(--text-faint)]">On the trail · live</span></p>
             <p className="mt-1.5 font-mono text-[12.5px] text-[var(--text)]">
               {turn.status === 'rewriting' && 'REWRITING QUERY'}
               {turn.status === 'searching' && 'SEARCHING LIVE SOURCES'}
@@ -1266,7 +1266,7 @@ export function AnswerView({
           />
           <section aria-label="Paste and check ledger" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2">
-              <h2><span className="sec-code text-[var(--accent)]">SEC.02</span> <span className="micro-label text-[var(--text-muted)]">Evidence ledger</span></h2>
+              <h2><span className="sec-code text-[var(--accent)]">Trail 02</span> <span className="micro-label text-[var(--text-muted)]">Evidence ledger</span></h2>
               <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
                 {(() => {
                   const counts = countVerdicts(pasteRows.map((r) => r.check));
@@ -1302,7 +1302,7 @@ export function AnswerView({
       ) : isExtractive ? (
         <section aria-label="Extractive answer" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="border-b border-[var(--border)] px-4 py-3">
-            <h2><span className="sec-code text-[var(--accent)]">SEC.01</span> <span className="micro-label text-[var(--text-muted)]">Extractive mode · no LLM key</span></h2>
+            <h2><span className="sec-code text-[var(--accent)]">Trail 01</span> <span className="micro-label text-[var(--text-muted)]">Extractive mode · no LLM key</span></h2>
             <p className="mt-1.5 max-w-[78ch] text-[14px] leading-relaxed text-[var(--text-soft)]">
               No model wrote this. The passages below were fetched from live
               web sources for your question, shown as fetched. Add your own
@@ -1524,7 +1524,7 @@ export function AnswerView({
       {turn.status === 'completed' && (
         <section aria-label="Grounding" className="mt-4 border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2">
-            <h2><span className="sec-code text-[var(--accent)]">SEC.03</span> <span className="micro-label text-[var(--text-muted)]">Grounding readout</span></h2>
+            <h2><span className="sec-code text-[var(--accent)]">Trail 03</span> <span className="micro-label text-[var(--text-muted)]">Grounding · where this came from</span></h2>
             <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
               {turn.sources.length} fetched · {usedIndices.length} used · {unusedCount} unused
               {isExtractive ? ' · extractive' : ''}
