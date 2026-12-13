@@ -25,7 +25,8 @@ export function FollowUps({ followups, disabled, onSelect }: FollowUpsProps) {
             type="button"
             disabled={disabled}
             onClick={() => onSelect(question)}
-            className="flex w-full items-center justify-between gap-3 border-b border-[var(--border)] px-1 py-3 text-left text-[14.5px] text-[var(--text)] transition-colors hover:text-[var(--accent)] active:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ ['--d' as string]: `${idx * 70}ms` }}
+            className="followup-in flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-[var(--border)] px-1 py-3 text-left text-[14.5px] text-[var(--text)] transition-colors hover:text-[var(--accent)] active:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="leading-snug">{question}</span>
             <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" />

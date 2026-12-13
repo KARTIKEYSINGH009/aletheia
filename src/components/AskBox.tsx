@@ -18,6 +18,9 @@ interface AskBoxProps {
    * under the box, so the user always knows why they cannot ask yet.
    */
   disabledReason?: string | null;
+  submitLabel?: string;
+  rows?: number;
+  submitOnEnter?: boolean;
 }
 
 export function AskBox({
@@ -30,6 +33,9 @@ export function AskBox({
   keySource = 'none',
   onOpenKeySettings,
   disabledReason = null,
+  submitLabel,
+  rows,
+  submitOnEnter = true,
 }: AskBoxProps) {
   const [value, setValue] = useState('');
 
@@ -42,7 +48,7 @@ export function AskBox({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && submitOnEnter) {
       e.preventDefault();
       handleSubmit();
     }
@@ -55,7 +61,7 @@ export function AskBox({
     <div className="w-full">
     <form
       onSubmit={handleSubmit}
-      className={`w-full rounded-[3px] border bg-[var(--surface)] transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-subtle)] ${
+      className={`ask-frame w-full border bg-[var(--surface)] transition-colors focus-within:border-[var(--accent)] ${
         askBlocked ? 'border-[var(--border)]' : 'border-[var(--border-strong)]'
       } ${isHome ? 'px-4 pt-4 pb-3' : 'px-2.5 pt-2 pb-2'}`}
     >
@@ -64,7 +70,7 @@ export function AskBox({
       </label>
       <textarea
         id={`ask-input-${variant}`}
-        rows={isHome ? 3 : 1}
+        rows={rows ?? (isHome ? 3 : 1)}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
@@ -72,7 +78,7 @@ export function AskBox({
         placeholder={
           placeholder ??
           (isHome
-            ? 'Ask any factual, technical, or current-events question...'
+            ? 'Ask any factual question. Every step gets checked against live sources...'
             : 'Ask a follow-up question in this thread...')
         }
         className={`w-full resize-none bg-transparent text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none disabled:opacity-60 ${
@@ -88,7 +94,7 @@ export function AskBox({
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {selectedModel === 'extractive:live' && (
             <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-faint)]" />
+              <span className="h-[7px] w-[7px] bg-[var(--text-faint)]" />
               Extractive · no LLM key needed
             </span>
           )}
@@ -110,7 +116,7 @@ export function AskBox({
               }
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`h-[7px] w-[7px] ${
                   keySource === 'yours'
                     ? 'bg-[var(--accent)]'
                     : keySource === 'server'
@@ -138,12 +144,15 @@ export function AskBox({
             )}
         </div>
 
+        <span className="micro-label hidden shrink-0 text-[var(--text-faint)] min-[560px]:inline">
+          {submitOnEnter ? 'Enter to run · Shift+Enter new line' : 'Button to run'}
+        </span>
         <div className="flex shrink-0 items-center gap-2">
           {isStreaming && onStop ? (
             <button
               type="button"
               onClick={onStop}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-medium whitespace-nowrap text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+              className="inline-flex h-9 items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-medium whitespace-nowrap text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>Stop</span>
@@ -153,9 +162,9 @@ export function AskBox({
               type="submit"
               disabled={!value.trim() || isStreaming || askBlocked}
               title={askBlocked ? disabledReason ?? undefined : undefined}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[3px] bg-[var(--accent)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-faint)]"
+              className="inline-flex h-9 items-center gap-1.5 bg-[var(--accent)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-faint)]"
             >
-              <span>{isHome ? 'Ask' : 'Send'}</span>
+              <span>{submitLabel ?? (isHome ? 'Ask' : 'Send')}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}

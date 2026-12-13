@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import type { VerifiedSource } from './types';
+import type { Depth, SearchFilters, VerifiedSource } from './types';
 
 interface CandidateResult {
   url: string;
@@ -15,6 +15,38 @@ const FETCH_TIMEOUT_MS = 6000;
 const MAX_PAGE_BYTES = 240_000;
 const MAX_REDIRECTS = 4;
 const MAX_VERIFIED_SOURCES = 10;
+
+export interface SearchOptions {
+  depth?: Depth;
+  filters?: SearchFilters;
+  /** Cap on verified sources returned. Depth sets the default. */
+  maxSources?: number;
+  /** Cap on queries searched. Depth sets the default. */
+  maxQueries?: number;
+}
+
+const DEPTH_LIMITS: Record<Depth, { maxSources: number; maxQueries: number; candidates: number }> = {
+  quick: { maxSources: 4, maxQueries: 1, candidates: 8 },
+  checked: { maxSources: 8, maxQueries: 3, candidates: 16 },
+  deep: { maxSources: 10, maxQueries: 3, candidates: 20 },
+};
+
+/** Official-domain test used for the Official sources only filter. */
+export function isOfficialDomain(domain: string): boolean {
+  const d = domain.toLowerCase().replace(/^www\./, '');
+  return (
+    /(^|\.)(gov|edu|mil|int)(\.[a-z]{2})?$/.test(d) ||
+    /\.gov\.[a-z]{2}$/.test(d) ||
+    /\.ac\.[a-z]{2}$/.test(d) ||
+    d.endsWith('.europa.eu') ||
+    d.endsWith('.who.int') ||
+    d.endsWith('.un.org')
+  );
+}
+
+const OFFICIAL_TAVILY_DOMAINS = [
+  '*.gov', '*.edu', '*.mil', '*.int', '*.gov.in', '*.ac.in', '*.gov.uk', '*.europa.eu',
+];
 
 const BLOCKED_HOSTS = new Set([
   'localhost',
@@ -376,7 +408,8 @@ async function searchDuckDuckGoHtml(query: string): Promise<CandidateResult[]> {
 
 async function searchOptionalKeyedProviders(
   query: string,
-  byoTavilyKey?: string
+  byoTavilyKey?: string,
+  options: SearchOptions = {}
 ): Promise<CandidateResult[]> {
   // The user's own Tavily key takes precedence over the server env key.
   // Never logged, never stored; used for this request only.
@@ -389,8 +422,12 @@ async function searchOptionalKeyedProviders(
         body: JSON.stringify({
           api_key: tavilyKey,
           query,
-          search_depth: 'basic',
-          max_results: 8,
+          search_depth: options.depth === 'deep' ? 'advanced' : 'basic',
+          max_results: options.depth === 'quick' ? 5 : 8,
+          ...(options.filters?.officialOnly
+            ? { include_domains: OFFICIAL_TAVILY_DOMAINS }
+            : {}),
+          ...(options.filters?.pastYear ? { time_range: 'year' } : {}),
         }),
         signal: AbortSignal.timeout(7000),
       });
@@ -410,6 +447,13 @@ async function searchOptionalKeyedProviders(
     } catch {
       // Fall through to DuckDuckGo Lite
     }
+  }
+
+  if (options.filters?.officialOnly || options.filters?.pastYear) {
+    // Serper/Brave calls here cannot honour the filters. Fall through to
+    // DuckDuckGo, where official domains are filtered in code and the
+    // date limit is stated honestly in the UI.
+    return [];
   }
 
   const serperKey = process.env.SERPER_API_KEY?.trim();
@@ -476,8 +520,12 @@ async function searchOptionalKeyedProviders(
   return [];
 }
 
-async function searchSingleQuery(query: string, byoTavilyKey?: string): Promise<CandidateResult[]> {
-  const keyed = await searchOptionalKeyedProviders(query, byoTavilyKey);
+async function searchSingleQuery(
+  query: string,
+  byoTavilyKey?: string,
+  options: SearchOptions = {}
+): Promise<CandidateResult[]> {
+  const keyed = await searchOptionalKeyedProviders(query, byoTavilyKey, options);
   if (keyed.length > 0) return keyed;
 
   // Primary: DuckDuckGo Lite first (HTML returned 202 blocks in live tests)
@@ -633,17 +681,23 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
 
 export async function searchAndVerifySources(
   queries: string[],
-  byoTavilyKey?: string
+  byoTavilyKey?: string,
+  options: SearchOptions = {}
 ): Promise<VerifiedSource[]> {
+  const limits = DEPTH_LIMITS[options.depth ?? 'checked'];
+  const maxSources = Math.min(
+    options.maxSources ?? limits.maxSources,
+    MAX_VERIFIED_SOURCES
+  );
   const uniqueQueries = Array.from(
     new Set(queries.map((q) => q.trim()).filter((q) => q.length > 0))
-  ).slice(0, 3);
+  ).slice(0, options.maxQueries ?? limits.maxQueries);
 
   if (uniqueQueries.length === 0) return [];
 
   // Run search queries in parallel
   const rawResultLists = await Promise.all(
-    uniqueQueries.map((q) => searchSingleQuery(q, byoTavilyKey))
+    uniqueQueries.map((q) => searchSingleQuery(q, byoTavilyKey, options))
   );
 
   // Interleave results across queries so all rewritten perspectives get fair rank
@@ -684,6 +738,19 @@ export async function searchAndVerifySources(
       continue;
     }
 
+    if (options.filters?.officialOnly && !isOfficialDomain(domain)) continue;
+
+    if (options.filters?.pastYear) {
+      // DuckDuckGo fallback date filtering is limited: drop candidates whose
+      // snippet only mentions years older than last year. Tavily results
+      // were already filtered by time_range on the server side.
+      const years = Array.from(item.snippet.matchAll(/\b(19|20)\d{2}\b/g)).map(
+        (m) => Number.parseInt(m[0], 10)
+      );
+      const cutoff = new Date().getFullYear() - 1;
+      if (years.length > 0 && Math.max(...years) < cutoff) continue;
+    }
+
     const count = domainCounts.get(domain) ?? 0;
     if (count >= 2) continue;
 
@@ -691,7 +758,7 @@ export async function searchAndVerifySources(
     domainCounts.set(domain, count + 1);
     candidates.push(item);
 
-    if (candidates.length >= 16) break;
+    if (candidates.length >= limits.candidates) break;
   }
 
   if (candidates.length === 0) return [];
@@ -701,7 +768,7 @@ export async function searchAndVerifySources(
   const seenFinalUrls = new Set<string>();
   const batchSize = 6;
 
-  for (let i = 0; i < candidates.length && verified.length < MAX_VERIFIED_SOURCES; i += batchSize) {
+  for (let i = 0; i < candidates.length && verified.length < maxSources; i += batchSize) {
     const batch = candidates.slice(i, i + batchSize);
     const settled = await Promise.all(batch.map((c) => verifyCandidate(c)));
 
@@ -710,8 +777,9 @@ export async function searchAndVerifySources(
       const normFinal = normalizeUrlForDedup(item.url);
       if (seenFinalUrls.has(normFinal)) continue;
       seenFinalUrls.add(normFinal);
+      if (options.filters?.officialOnly && !isOfficialDomain(item.domain)) continue;
       verified.push(item);
-      if (verified.length >= MAX_VERIFIED_SOURCES) break;
+      if (verified.length >= maxSources) break;
     }
   }
 

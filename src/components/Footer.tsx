@@ -1,41 +1,36 @@
 'use client';
 
 import React from 'react';
-import { Github, KeyRound } from 'lucide-react';
+import { Github } from 'lucide-react';
 
 const REPO_URL = 'https://github.com/KARTIKEYSINGH009/aletheia';
 
 export function Footer() {
   return (
-    <footer className="border-t border-[var(--border)]">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 py-8 sm:flex-row sm:items-start sm:justify-between sm:gap-6 lg:px-8">
-        <div className="max-w-[420px]">
-          <p className="font-display text-[18px] font-semibold tracking-[-0.01em] text-[var(--text)]">
-            Aletheia
+    <footer className="border-t border-[var(--border-strong)]">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 border-x border-[var(--border)] px-4 py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6 md:px-6">
+        <div className="max-w-[520px]">
+          <p className="micro-label text-[var(--text)]">Aletheia · Truth ledger</p>
+          <p className="mt-2 text-[13.5px] leading-[1.65] text-[var(--text-muted)]">
+            The AI answer engine that proves every step from live sources and
+            admits what it cannot verify.
           </p>
-          <p className="mt-1.5 text-[13px] leading-[1.65] text-[var(--text-muted)]">
-            Aletheia is an AI answer engine. Every claim is traced to its
-            source, so you can check the answer instead of taking it on trust.
-          </p>
-          <p className="mt-2.5 inline-flex items-start gap-1.5 text-[13px] leading-[1.65] text-[var(--text-muted)]">
-            <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-            <span>
-              Runs on your own API keys. No keys are stored on the server.
-            </span>
+          <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-faint)]">
+            Runs on your own API keys. No keys are stored on the server.
           </p>
         </div>
 
-        <div className="shrink-0">
+        <div className="shrink-0 sm:text-right">
           <a
             href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-soft)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-soft)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]"
           >
-            <Github className="h-3.5 w-3.5" />
+            <Github className="h-3.5 w-3.5" aria-hidden="true" />
             <span>View on GitHub</span>
           </a>
-          <p className="mt-2.5 text-[12px] text-[var(--text-faint)]">
+          <p className="mt-2.5 font-mono text-[11.5px] text-[var(--text-faint)]">
             Built by Kartikey Singh
           </p>
         </div>

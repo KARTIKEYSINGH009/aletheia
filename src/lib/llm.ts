@@ -1,7 +1,9 @@
 import type {
+  Depth,
   HistoryMessage,
   ModelOption,
   ModelsConfigResponse,
+  PasteClaim,
   VerifiedSource,
 } from './types';
 
@@ -552,7 +554,8 @@ export async function* streamSynthesizedAnswer(
   query: string,
   history: HistoryMessage[],
   sources: VerifiedSource[],
-  provider: ResolvedProvider
+  provider: ResolvedProvider,
+  depth: Depth = 'checked'
 ): AsyncGenerator<string> {
   if (sources.length === 0) {
     yield [
@@ -594,7 +597,14 @@ export async function* streamSynthesizedAnswer(
     'One or two short sentences that answer the question directly, with [n] citations. If you do not know, start with "I do not know" here and say what would settle it.',
     '## Checked Steps',
     'Numbered steps, one claim per step, in this exact form: "01. Claim text [1]" then "02. Claim text [2]", and so on. Show every step, never skip one. End each step with the [n] citations that support that exact step. If a step is not supported by the fetched sources, end it with "Not verified by the fetched sources" and no citation. A fenced code block or a small Markdown table may sit inside the step it belongs to.',
-    '13. Do not add a trailing "References" or "Sources" bibliography section. Sources are shown in the UI as evidence under each step.',
+    '## What Would Change This Answer',
+    'Include this section ONLY when a fetched source explicitly states a condition, threshold, date cutoff, or exception that would change the answer. Quote that condition in one or two sentences with [n] citations. If no fetched source states such a condition, omit this section completely. Never write generic lines like "this could change if new data appears".',
+    depth === 'quick'
+      ? '14. QUICK depth: keep it concise. Direct Answer plus at most 4 checked steps. Still cite every step.'
+      : depth === 'deep'
+        ? '14. DEEP depth: be thorough. Cover edge cases and exceptions the sources support, with a checked step for each. Still cite every step.'
+        : '14. CHECKED depth: the standard full audit. Cite every step.',
+    '15. Do not add a trailing "References" or "Sources" bibliography section. Sources are shown in the UI as evidence under each step.',
   ].join('\n');
 
   const recentHistory = history.slice(-6).map((m) => ({
@@ -864,4 +874,94 @@ export async function generateFollowups(
   }
 
   return buildDeterministicFollowups(query, sources);
+}
+
+
+/** Cap on claims checked in one Paste and Check run. Stated in the UI. */
+export const MAX_PASTE_CLAIMS = 12;
+
+const OPINION_PATTERNS = [
+  /\b(i think|i believe|i feel|in my opinion|personally|probably the best|the best|the worst|beautiful|amazing|terrible|wonderful|should|must try|i recommend|i love|i hate)\b/i,
+  /^(hi|hello|hey|thanks|thank you|dear|regards|best wishes)\b/i,
+];
+
+export function isCheckableSentence(sentence: string): boolean {
+  const text = sentence.trim();
+  if (text.length < 18) return false;
+  if (text.endsWith('?')) return false;
+  if (OPINION_PATTERNS.some((re) => re.test(text))) return false;
+  // Factual shape: a number, a named entity, or a plain assertion verb.
+  return (
+    /\d/.test(text) ||
+    /\b[A-Z][a-z]{2,}\b/.test(text.slice(1)) ||
+    /\b(is|are|was|were|has|have|had|causes?|caused|contains?|shows?|found|reported|increased?|decreased?|reached?|costs?|weighs?|boils?|freezes?|discovered|invented|founded|born|died)\b/i.test(text)
+  );
+}
+
+/** Sentence split with no LLM. Used in extractive Paste and Check. */
+export function splitPasteClaimsExtractive(text: string): PasteClaim[] {
+  const sentences = text
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 8);
+  return sentences.map((sentence) => ({
+    text: sentence,
+    checkable: isCheckableSentence(sentence),
+    citations: [],
+  }));
+}
+
+/**
+ * Split pasted text into factual claims. With a provider, the model only
+ * splits and labels; it never judges truth. Without one, or on any model
+ * failure, the extractive sentence split is used.
+ */
+export async function splitPasteClaims(
+  text: string,
+  provider: ResolvedProvider | null
+): Promise<PasteClaim[]> {
+  if (!provider) return splitPasteClaimsExtractive(text);
+  try {
+    const raw = await chatCompleteJson(
+      provider,
+      [
+        {
+          role: 'system',
+          content:
+            'Split the pasted text into atomic claims. Output valid JSON only: {"claims": [{"text": "...", "checkable": true}]}. One factual claim per item, keeping numbers, names, and dates exactly as written. Mark opinions, greetings, questions, and advice as checkable false. Do not judge whether any claim is true. Do not add claims that are not in the text.',
+        },
+        { role: 'user', content: text.slice(0, 8000) },
+      ],
+      1200
+    );
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]) as { claims?: unknown };
+      if (Array.isArray(parsed.claims)) {
+        const claims = parsed.claims
+          .filter(
+            (c): c is { text: string; checkable?: unknown } =>
+              Boolean(c) &&
+              typeof c === 'object' &&
+              typeof (c as { text?: unknown }).text === 'string' &&
+              (c as { text: string }).text.trim().length >= 8
+          )
+          .map((c) => ({
+            text: c.text.trim().slice(0, 500),
+            checkable: c.checkable !== false,
+            citations: [] as number[],
+          }));
+        if (claims.length > 0) return claims;
+      }
+    }
+  } catch {
+    // Fall through to extractive split. A rejected key still fails loudly
+    // earlier in the request when LLM answer mode was requested; claim
+    // splitting alone never hides an auth error behind a fake audit.
+    throw new Error(
+      'The model key was rejected while splitting claims. Check the key in Keys settings, or switch to Extractive mode to check without a model.'
+    );
+  }
+  return splitPasteClaimsExtractive(text);
 }

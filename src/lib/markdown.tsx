@@ -30,7 +30,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-3.5 overflow-hidden rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)]">
+    <div className="my-3.5 overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--surface-subtle)]">
       <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5">
         <span className="font-mono text-[11px] font-medium text-[var(--text-muted)]">
           {language || 'text'}
@@ -322,7 +322,7 @@ export function MarkdownRenderer({
       blocks.push(
         <blockquote
           key={`block-${blockKey++}`}
-          className={`my-3.5 rounded-[3px] border px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
+          className={`my-3.5 rounded-[2px] border px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
             isNotice
               ? 'border-[var(--warning-border)] bg-[var(--warning-subtle)] text-[var(--warning)]'
               : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-soft)]'
@@ -357,7 +357,7 @@ export function MarkdownRenderer({
       blocks.push(
         <div
           key={`block-${blockKey++}`}
-          className="my-4 overflow-x-auto rounded-[3px] border border-[var(--border)]"
+          className="my-4 overflow-x-auto rounded-[2px] border border-[var(--border)]"
         >
           <table className="w-full border-collapse text-left text-[13.5px]">
             <thead>

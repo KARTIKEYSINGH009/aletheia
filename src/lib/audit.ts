@@ -1,3 +1,4 @@
+import { checkClaim, type ClaimCheck } from './check';
 import { extractCitedIndices } from './citations';
 import type { SourceItem } from './types';
 
@@ -6,8 +7,9 @@ export interface AuditStep {
   text: string;
   /** Citation indices that match sources fetched in this run. */
   citations: number[];
-  /** Honest status: Verified only when a cited source was actually fetched. */
+  /** True only when the deterministic code check passes. */
   verified: boolean;
+  check: ClaimCheck;
 }
 
 export interface AuditAnswer {
@@ -16,19 +18,34 @@ export interface AuditAnswer {
   direct: string | null;
   directCitations: number[];
   steps: AuditStep[];
+  /** What would change this answer, only when a source states a condition. */
+  change: string | null;
+  changeCitations: number[];
+  changeCheck: ClaimCheck | null;
+  premiseCheck: ClaimCheck | null;
+  directCheck: ClaimCheck | null;
   /** True when the model used the structured section format. */
   structured: boolean;
 }
 
 const SECTION_HEADING =
-  /^#{1,4}\s*(premise\s*(check|correction)?|direct\s*answer|checked\s*steps|steps|reasoning)\s*:?\s*$/i;
+  /^#{1,4}\s*(premise\s*(check|correction)?|direct\s*answer|checked\s*steps|steps|reasoning|what\s+would\s+change\s+this\s+answer)\s*:?\s*$/i;
 
-function sectionKind(heading: string): 'premise' | 'direct' | 'steps' | null {
+type SectionKind = 'premise' | 'direct' | 'steps' | 'change';
+
+function sectionKind(heading: string): SectionKind | null {
   const h = heading.toLowerCase();
   if (h.startsWith('premise')) return 'premise';
   if (h.startsWith('direct')) return 'direct';
+  if (h.startsWith('what would change')) return 'change';
   if (h.includes('step') || h.startsWith('reasoning')) return 'steps';
   return null;
+}
+
+function citedSources(citations: number[], sources: SourceItem[]): SourceItem[] {
+  return citations
+    .map((n) => sources.find((s) => s.index === n))
+    .filter((s): s is SourceItem => Boolean(s));
 }
 
 /** Remove [n] citation markers (not Markdown links) for display text. */
@@ -51,7 +68,8 @@ function makeStep(raw: string, sources: SourceItem[]): AuditStep | null {
   const citations = citationsIn(raw, sources);
   const text = stripCitationMarkers(raw);
   if (!text) return null;
-  return { text, citations, verified: citations.length > 0 };
+  const check = checkClaim(text, citedSources(citations, sources));
+  return { text, citations, verified: check.status === 'verified', check };
 }
 
 /** Split a steps section into numbered/bulleted steps, keeping continuations. */
@@ -107,17 +125,23 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
     direct: null,
     directCitations: [],
     steps: [],
+    change: null,
+    changeCitations: [],
+    changeCheck: null,
+    premiseCheck: null,
+    directCheck: null,
     structured: false,
   };
   const text = (markdown ?? '').replace(/\r\n/g, '\n').trim();
   if (!text) return empty;
 
-  const sections: Record<'premise' | 'direct' | 'steps', string[]> = {
+  const sections: Record<SectionKind, string[]> = {
     premise: [],
     direct: [],
     steps: [],
+    change: [],
   };
-  let current: 'premise' | 'direct' | 'steps' | null = null;
+  let current: SectionKind | null = null;
   let sawHeading = false;
   const preamble: string[] = [];
 
@@ -153,11 +177,13 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
     if (/^\s*([-*+]|\d{1,3}[.)])\s+/.test(first) && rest.length === 0) {
       return { ...empty, steps: splitSteps(text, sources) };
     }
+    const directText = stripCitationMarkers(first.replace(/^#{1,4}\s+/, ''));
+    const directCitations = citationsIn(first, sources);
     return {
-      premise: null,
-      premiseCitations: [],
-      direct: stripCitationMarkers(first.replace(/^#{1,4}\s+/, '')),
-      directCitations: citationsIn(first, sources),
+      ...empty,
+      direct: directText,
+      directCitations,
+      directCheck: checkClaim(directText, citedSources(directCitations, sources)),
       steps,
       structured: false,
     };
@@ -166,21 +192,46 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
   const premiseRaw = sections.premise.join('\n').trim();
   const directRaw = sections.direct.join('\n').trim();
   const stepsRaw = sections.steps.join('\n').trim();
+  const changeRaw = sections.change.join('\n').trim();
   const preambleText = preamble.join('\n').trim();
 
   // Text before the first heading (partial stream, stray intro) is kept:
   // it becomes the direct answer when that section is still empty.
   const directSource = directRaw || preambleText;
 
+  const premiseText =
+    premiseRaw && !/^(none|no false premise|not applicable)\.?$/i.test(premiseRaw)
+      ? stripCitationMarkers(premiseRaw)
+      : null;
+  const premiseCitations = premiseText ? citationsIn(premiseRaw, sources) : [];
+  const directText = directSource ? stripCitationMarkers(directSource) : null;
+  const directCitations = directSource ? citationsIn(directSource, sources) : [];
+  // The change band renders only with a real cited condition. Uncited or
+  // generic text is dropped, never shown as a truism.
+  const changeCitations = changeRaw ? citationsIn(changeRaw, sources) : [];
+  const changeText =
+    changeRaw &&
+    changeCitations.length > 0 &&
+    !/^(none|not applicable|no condition)/i.test(changeRaw)
+      ? stripCitationMarkers(changeRaw)
+      : null;
   return {
-    premise:
-      premiseRaw && !/^(none|no false premise|not applicable)\.?$/i.test(premiseRaw)
-        ? stripCitationMarkers(premiseRaw)
-        : null,
-    premiseCitations: premiseRaw ? citationsIn(premiseRaw, sources) : [],
-    direct: directSource ? stripCitationMarkers(directSource) : null,
-    directCitations: directSource ? citationsIn(directSource, sources) : [],
+    premise: premiseText,
+    premiseCitations,
+    premiseCheck: premiseText
+      ? checkClaim(premiseText, citedSources(premiseCitations, sources))
+      : null,
+    direct: directText,
+    directCitations,
+    directCheck: directText
+      ? checkClaim(directText, citedSources(directCitations, sources))
+      : null,
     steps: stepsRaw ? splitSteps(stepsRaw, sources) : [],
+    change: changeText,
+    changeCitations: changeText ? changeCitations : [],
+    changeCheck: changeText
+      ? checkClaim(changeText, citedSources(changeCitations, sources))
+      : null,
     structured: true,
   };
 }

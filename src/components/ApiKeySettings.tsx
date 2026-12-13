@@ -153,7 +153,7 @@ export function ApiKeySettings({
         role="dialog"
         aria-modal="true"
         aria-label="Your API key settings"
-        className="w-full max-w-[480px] rounded-[3px] border border-[var(--border)] bg-[var(--surface)]"
+        className="w-full max-w-[480px] rounded-[2px] border border-[var(--border)] bg-[var(--surface)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
@@ -194,7 +194,7 @@ export function ApiKeySettings({
                   type="button"
                   onClick={() => setProvider(p)}
                   aria-pressed={active}
-                  className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
                       : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-soft)] hover:bg-[var(--surface-subtle)]'
@@ -203,7 +203,7 @@ export function ApiKeySettings({
                   <span>{PROVIDER_META[p].label}</span>
                   {hasKey && (
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
+                      className={`h-1.5 w-1.5 rounded-[1px] ${
                         active ? 'bg-[var(--accent)]' : 'bg-[var(--accent)]'
                       }`}
                       title="Key saved for this provider"
@@ -216,7 +216,7 @@ export function ApiKeySettings({
 
           {/* Saved state for this provider */}
           {savedKey ? (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2">
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium text-[var(--text)]">
                   Key saved for {meta.label}
@@ -228,7 +228,7 @@ export function ApiKeySettings({
               <button
                 type="button"
                 onClick={handleRemove}
-                className="shrink-0 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-subtle)]"
+                className="shrink-0 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-subtle)]"
               >
                 Remove
               </button>
@@ -266,7 +266,7 @@ export function ApiKeySettings({
               }
             }}
             placeholder={`Paste your ${meta.label} key here`}
-            className="mt-1.5 w-full rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
+            className="mt-1.5 w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
           />
           <p className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">{meta.hint}</p>
 
@@ -292,7 +292,7 @@ export function ApiKeySettings({
               type="button"
               onClick={handleSave}
               disabled={!input.trim()}
-              className="rounded-[3px] bg-[var(--accent)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--surface)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--border-strong)] disabled:text-[var(--text-muted)]"
+              className="rounded-[2px] bg-[var(--accent)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--surface)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--border-strong)] disabled:text-[var(--text-muted)]"
             >
               {savedKey ? 'Replace key' : 'Save key'}
             </button>
@@ -319,7 +319,7 @@ export function ApiKeySettings({
             </p>
 
             {byoTavilyKey ? (
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2">
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2">
                 <div className="min-w-0">
                   <div className="text-[12px] font-medium text-[var(--text)]">
                     Tavily key saved
@@ -331,7 +331,7 @@ export function ApiKeySettings({
                 <button
                   type="button"
                   onClick={handleRemoveTavily}
-                  className="shrink-0 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-subtle)]"
+                  className="shrink-0 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-subtle)]"
                 >
                   Remove
                 </button>
@@ -367,7 +367,7 @@ export function ApiKeySettings({
                 }
               }}
               placeholder="Paste your Tavily key here"
-              className="mt-1.5 w-full rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
+              className="mt-1.5 w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
             />
             <p className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">
               Starts with tvly-
@@ -397,7 +397,7 @@ export function ApiKeySettings({
                 type="button"
                 onClick={handleSaveTavily}
                 disabled={!tavilyInput.trim()}
-                className="rounded-[3px] bg-[var(--accent)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--surface)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--border-strong)] disabled:text-[var(--text-muted)]"
+                className="rounded-[2px] bg-[var(--accent)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--surface)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--border-strong)] disabled:text-[var(--text-muted)]"
               >
                 {byoTavilyKey ? 'Replace key' : 'Save key'}
               </button>

@@ -19,12 +19,32 @@ export interface HistoryMessage {
 
 export type AskMode = 'auto' | 'extractive';
 
+/** Answer depth by stakes. Checked is the default full audit. */
+export type Depth = 'quick' | 'checked' | 'deep';
+
+export interface SearchFilters {
+  officialOnly: boolean;
+  pastYear: boolean;
+}
+
+export type TurnKind = 'ask' | 'paste';
+
+/** One claim from Paste and Check, with its assigned fetched sources. */
+export interface PasteClaim {
+  text: string;
+  checkable: boolean;
+  citations: number[];
+}
+
 export interface AskRequestBody {
   query: string;
   threadId?: string;
   history?: HistoryMessage[];
   model?: string;
   mode?: AskMode;
+  kind?: TurnKind;
+  depth?: Depth;
+  filters?: SearchFilters;
   /**
    * Bring-your-own API key, supplied by the browser for the provider named
    * in `model`. Stored in browser localStorage only, never logged, never
@@ -77,6 +97,13 @@ export type FeedbackVote = 'helpful' | 'not_helpful' | null;
 export interface Turn {
   id: string;
   query: string;
+  kind?: TurnKind;
+  depth?: Depth;
+  filters?: SearchFilters;
+  claims?: PasteClaim[];
+  /** Honest pipeline note, for example a Deep second search pass. */
+  statusNote?: string;
+  claimsCapped?: boolean;
   status: TurnStatus;
   rewrittenQueries: string[];
   sources: SourceItem[];
@@ -100,4 +127,6 @@ export interface Thread {
   updatedAt: number;
   model: string;
   turns: Turn[];
+  /** Memory ledger lines the user deleted; excluded from history sent. */
+  deletedMemoryIds?: string[];
 }
