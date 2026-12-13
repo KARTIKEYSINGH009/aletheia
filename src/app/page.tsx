@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Clock, FileText, History, KeyRound, Layers, MessageSquare, Moon, Plus, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, Layers, MessageCircleQuestion, MessagesSquare, Moon, Plus, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -297,7 +297,7 @@ function UtilityControls({
   );
 }
 
-/** Ask / Paste and check: the mode switch must be impossible to miss. */
+/** Ask / Paste and check: premium segmented control in the fox theme. */
 function ModeSwitch({
   inputMode,
   setInputMode,
@@ -305,56 +305,39 @@ function ModeSwitch({
   inputMode: TurnKind;
   setInputMode: (mode: TurnKind) => void;
 }) {
+  const options = [
+    { mode: 'ask' as TurnKind, title: 'Ask a question', desc: 'Ask, and I will sniff out the proof', Icon: MessageCircleQuestion },
+    { mode: 'paste' as TurnKind, title: 'Paste and check', desc: 'Any text in, diff marks out', Icon: ClipboardPaste },
+  ];
   return (
-    <div className="relative grid grid-cols-2 border border-[var(--border-strong)] bg-[var(--surface)]" role="group" aria-label="Mode">
+    <div className="mode-switch relative grid grid-cols-2 gap-1 rounded-[20px] border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-1" role="group" aria-label="Mode">
       <span
         aria-hidden="true"
-        className="mode-thumb absolute inset-y-0 left-0 w-1/2 bg-[var(--accent)]"
-        style={{ transform: inputMode === 'paste' ? 'translateX(100%)' : 'translateX(0)' }}
+        className="mode-thumb absolute top-1 bottom-1 left-1 rounded-[16px] bg-[var(--surface)] shadow-[0_2px_10px_rgb(90_45_10/0.16)] ring-1 ring-[var(--border-strong)]"
+        style={{ width: 'calc(50% - 6px)', transform: inputMode === 'paste' ? 'translateX(calc(100% + 4px))' : 'translateX(0)' }}
       />
-      <button
-        type="button"
-        aria-pressed={inputMode === 'ask'}
-        onClick={() => setInputMode('ask')}
-        className={`relative z-[1] min-h-[52px] px-3 py-2 text-left transition-colors ${
-          inputMode === 'ask'
-            ? 'text-[var(--on-accent)]'
-            : 'text-[var(--text-soft)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]'
-        }`}
-      >
-        <span className="block text-[15px] font-semibold tracking-[-0.01em]">
-          Ask a question
-        </span>
-        <span
-          className={`mt-0.5 hidden text-[11.5px] leading-snug min-[560px]:block ${
-            inputMode === 'ask' ? 'text-[var(--on-accent)] opacity-80' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          Ask, and I will sniff out the proof
-        </span>
-      </button>
-      <button
-        type="button"
-        aria-pressed={inputMode === 'paste'}
-        onClick={() => setInputMode('paste')}
-        title="Paste any text and check it claim by claim"
-        className={`relative z-[1] min-h-[52px] border-l border-[var(--border-strong)] px-3 py-2 text-left transition-colors ${
-          inputMode === 'paste'
-            ? 'text-[var(--on-accent)]'
-            : 'text-[var(--text-soft)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]'
-        }`}
-      >
-        <span className="block text-[15px] font-semibold tracking-[-0.01em]">
-          Paste and check
-        </span>
-        <span
-          className={`mt-0.5 hidden text-[11.5px] leading-snug min-[560px]:block ${
-            inputMode === 'paste' ? 'text-[var(--on-accent)] opacity-80' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          Any text in, diff marks out
-        </span>
-      </button>
+      {options.map(({ mode, title, desc, Icon }) => {
+        const active = inputMode === mode;
+        return (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setInputMode(mode)}
+            className={`relative z-[1] flex min-h-[54px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-4 ${
+              active ? 'text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${active ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[var(--border)]'}`}>
+              <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[14.5px] font-semibold tracking-[-0.01em]">{title}</span>
+              <span className="mt-0.5 hidden text-[11.5px] leading-snug text-[var(--text-muted)] min-[560px]:block">{desc}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -1205,11 +1188,11 @@ export default function HomePage() {
   };
   const railIndex = settingsOpen ? 4 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
   const railItems = [
-    { code: 'ASK', plain: 'Ask', action: () => focusAskBox('ask') },
-    { code: 'PST', plain: 'Paste', action: () => focusAskBox('paste') },
-    { code: 'THR', plain: 'Threads', action: () => setThreadsOpen((v) => !v) },
-    { code: 'MEM', plain: 'Memory', action: scrollToMemory },
-    { code: 'KEY', plain: 'Keys', action: () => setSettingsOpen(true) },
+    { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
+    { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
+    { plain: 'Threads', Icon: MessagesSquare, action: () => setThreadsOpen((v) => !v) },
+    { plain: 'Memory', Icon: Brain, action: scrollToMemory },
+    { plain: 'Keys', Icon: KeyRound, action: () => setSettingsOpen(true) },
   ];
 
   return (
@@ -1218,40 +1201,35 @@ export default function HomePage() {
           Phone uses the top bar and thumb bar instead. */}
       <aside aria-label="Sections" className="fox-dock sticky top-0 hidden h-screen w-[96px] shrink-0 flex-col lg:flex">
         <div className="flex h-[72px] items-center justify-center">
-          <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia avatar, go to ask box" title={AVATAR_LINES[avatarState]}>
-            <AletheiaAvatar state={avatarState} size={46} />
+          <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to ask box" title={AVATAR_LINES[avatarState]}
+            className="display-type flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent-subtle)] text-[20px] font-bold text-[var(--accent)]">
+            A
           </button>
         </div>
         <nav className="relative">
           <span
             aria-hidden="true"
-            className="rail-indicator absolute top-0 right-2 h-16 w-[5px] rounded-full bg-[var(--accent)]"
-            style={{ transform: `translateY(${railIndex * 64}px)` }}
+            className="rail-indicator absolute top-0 left-1 h-14 w-[4px] rounded-full bg-[var(--accent)]"
+            style={{ transform: `translateY(${railIndex * 68 + 6}px)` }}
           />
           {railItems.map((item, idx) => (
             <button
-              key={item.code}
+              key={item.plain} title={item.plain} aria-label={item.plain}
               type="button"
               onClick={item.action}
               aria-current={railIndex === idx ? 'true' : undefined}
-              className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 border-b border-[var(--border)] ${
+              className={`flex h-[62px] w-full flex-col items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] ${
                 railIndex === idx ? 'bg-[var(--accent-subtle)] text-[var(--accent)]' : 'text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
               }`}
             >
-              <span className="font-mono text-[12px] font-semibold tracking-[0.14em]">{item.code}</span>
-              <span className="text-[11.5px] font-medium">{item.plain}</span>
+              <item.Icon size={21} strokeWidth={2} aria-hidden="true" />
+              <span className="text-[12px] font-semibold">{item.plain}</span>
             </button>
           ))}
         </nav>
-        <div className="mt-auto border-t border-[var(--border)] px-2 py-3 text-center">
-          <p className="font-mono text-[10px] leading-[1.7] text-[var(--text-faint)]">
-            J / K rows
-            <br />
-            Enter inspect
-            <br />
-            Esc close
-          </p>
-          <p className="micro-label mt-2 text-[var(--text-faint)]">her den</p>
+        <div className="mt-auto flex flex-col items-center gap-1.5 px-2 pb-5" title="Keyboard: J and K move between claim rows, Enter inspects, Esc closes">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
+          <span className="text-[11px] font-semibold text-[#cfe3c8]">{systemState === 'IDLE' ? 'Ready' : systemState === 'FAULT' ? 'Fault' : 'Working'}</span>
         </div>
       </aside>
       <div
@@ -1268,8 +1246,7 @@ export default function HomePage() {
             className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
             aria-label="Aletheia, new thread"
           >
-            <AletheiaAvatar state={avatarState} size={34} />
-            <span className="text-[17px] font-semibold tracking-[-0.02em]">
+            <span className="display-type text-[19px] font-bold tracking-[-0.02em]">
               Aletheia
             </span>
             <span className="hidden items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-2 py-1 md:inline-flex" aria-live="polite">
@@ -1453,7 +1430,7 @@ export default function HomePage() {
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
                   {[
-                    { icon: MessageSquare, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
+                    { icon: MessageCircleQuestion, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
                     { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
                     { icon: Layers, label: 'Go deep on the next one', action: () => { confirmDepth('deep'); focusAskBox(inputMode); } },
                     { icon: History, label: 'What do you remember?', action: () => {

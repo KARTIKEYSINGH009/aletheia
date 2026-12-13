@@ -647,7 +647,8 @@ button { font-weight: 600; }
   background-repeat: repeat-x; background-size: 56px 14px;
 }
 
-.fox-dock nav button { color: #e8f0dd; border-bottom: none; border-radius: 18px; margin: 2px 8px; width: calc(100% - 16px); }
+.fox-dock nav button { color: #d9e8cf; border: none; border-radius: 18px; margin: 3px 10px; width: calc(100% - 20px); transition: background 160ms ease, color 160ms ease, transform 160ms ease; }
+.fox-dock nav button:active { transform: scale(0.97); }
 .fox-dock nav button:hover { background: rgb(253 246 233 / 0.12); color: #fffaf1; }
-.fox-dock nav button[aria-current="true"] { background: #fdf6e9; color: #a84a15; }
-.fox-dock nav button span:first-child { font-family: var(--font-sans), sans-serif; letter-spacing: 0.08em; }
+.fox-dock nav button[aria-current="true"] { background: #fdf6e9; color: #a84a15; box-shadow: 0 4px 14px rgb(0 0 0 / 0.22); }
+
