@@ -639,7 +639,7 @@ button { font-weight: 600; }
 :root[data-theme="dark"] .den-panel {
   background: var(--surface);
 }
-/* Second home section: proof, kept clearly apart from the ask den. */
+/* Proof section: its own sidebar view, never inside Ask. */
 .proof-section {
   background: color-mix(in srgb, var(--forest-subtle) 55%, var(--bg-canvas));
   border-top: 1px solid var(--border-strong);
@@ -684,9 +684,9 @@ button { font-weight: 600; }
 .fox-dock nav button svg { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .fox-dock nav button:active { transform: scale(0.96); }
 .fox-dock nav button:hover { background: rgb(253 246 233 / 0.09); color: #fffaf1; }
-.fox-dock nav button[aria-current="true"] { background: transparent; color: #ffd9a8; }
-.fox-dock nav button[aria-current="true"] svg { transform: scale(1.14); }
-.fox-dock nav button[aria-current="true"]:hover { background: rgb(255 214 165 / 0.08); }
+.fox-dock nav button[aria-current="page"] { background: transparent; color: #ffd9a8; }
+.fox-dock nav button[aria-current="page"] svg { transform: scale(1.14); }
+.fox-dock nav button[aria-current="page"]:hover { background: rgb(255 214 165 / 0.08); }
 @media (prefers-reduced-motion: reduce) {
   .dock-selection, .fox-dock nav button, .fox-dock nav button svg { transition: none; }
 }
@@ -710,6 +710,7 @@ button { font-weight: 600; }
   font-size: 13px; font-weight: 600; white-space: nowrap;
   transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
+@media (min-width: 1024px) { .proof-header-btn { display: none; } }
 .header-btn:hover { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
 .header-btn:active { transform: scale(0.97); }
 .header-btn:focus-visible, .depth-btn:focus-visible, .filter-chip:focus-visible {

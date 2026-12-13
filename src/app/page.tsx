@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, Layers, MessageCircleQuestion, MessagesSquare, Moon, Plus, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, Layers, MessageCircleQuestion, MessagesSquare, Moon, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -621,6 +621,8 @@ export default function HomePage() {
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [inputMode, setInputMode] = useState<TurnKind>('ask');
+  /* Main sections: Ask is the den only; Proof is its own sidebar view. */
+  const [mainView, setMainView] = useState<'ask' | 'proof'>('ask');
   const [depth, setDepth] = useState<Depth>('checked');
   const [filters, setFilters] = useState<SearchFilters>({
     officialOnly: false,
@@ -853,6 +855,7 @@ export default function HomePage() {
     ) => {
       const query = rawQuery.trim();
       if (!query || isStreaming) return;
+      setMainView('ask');
       const kind: TurnKind = options.kind ?? inputMode;
       const turnFilters = options.filtersOverride ?? filters;
       const turnDepth = options.depthOverride ?? depth;
@@ -1143,11 +1146,13 @@ export default function HomePage() {
 
   const handleNewThread = () => {
     stopActiveStream();
+    setMainView('ask');
     setActiveThreadId(null);
   };
 
   const handleOpenThread = (threadId: string) => {
     stopActiveStream();
+    setMainView('ask');
     setActiveThreadId(threadId);
   };
 
@@ -1287,6 +1292,8 @@ export default function HomePage() {
   }, [byoKeys, models]);
 
   const focusAskBox = (mode: TurnKind) => {
+    setMainView('ask');
+    setThreadsOpen(false);
     setInputMode(mode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     window.setTimeout(() => {
@@ -1297,10 +1304,16 @@ export default function HomePage() {
     setThreadsOpen(false);
     setMemoryOpen(true);
   };
-  const railIndex = settingsOpen ? 3 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
+  const openProof = () => {
+    setThreadsOpen(false);
+    setMainView('proof');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const railIndex = settingsOpen ? 4 : threadsOpen ? 3 : mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
   const railItems = [
     { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
     { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
+    { plain: 'Proof', Icon: ShieldCheck, action: openProof },
     { plain: 'Threads', Icon: MessagesSquare, action: () => setThreadsOpen((v) => !v) },
     { plain: 'Keys', Icon: KeyRound, action: () => setSettingsOpen(true) },
   ];
@@ -1327,7 +1340,7 @@ export default function HomePage() {
               key={item.plain} title={item.plain} aria-label={item.plain}
               type="button"
               onClick={item.action}
-              aria-current={railIndex === idx ? 'true' : undefined}
+              aria-current={railIndex === idx ? 'page' : undefined}
               className="dock-item relative z-[1] flex h-[54px] w-full flex-col items-center justify-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
             >
               <item.Icon size={21} strokeWidth={2} aria-hidden="true" />
@@ -1453,6 +1466,17 @@ export default function HomePage() {
             />
             <button
               type="button"
+              onClick={openProof}
+              aria-current={mainView === 'proof' ? 'page' : undefined}
+              aria-label="Proof"
+              className="header-btn proof-header-btn shrink-0"
+              title="How Aletheia proves it"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden min-[560px]:inline">Proof</span>
+            </button>
+            <button
+              type="button"
               onClick={openMemory}
               aria-haspopup="dialog"
               aria-expanded={memoryOpen}
@@ -1530,94 +1554,15 @@ export default function HomePage() {
         onOpenThread={handleOpenThread}
       />
 
-      {!activeThread ? (
+      {mainView === 'proof' ? (
         <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
-          {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
-          {/* Ask section: stands alone. Proof lives in its own section below. */}
-          <div className="mb-5 flex items-center gap-4" aria-hidden="true">
-            <span className="micro-label shrink-0 text-[var(--text-faint)]">Ask Aletheia</span>
-            <span className="h-px flex-1 bg-[var(--border)]" />
-          </div>
-          <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
-            <TickRuler />
-            <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
-              <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
-                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="shrink-0">
-                  <AletheiaAvatar state={avatarState} size={168} />
-                </button>
-                <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
-                <p className="flex items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
-                  <span aria-hidden="true" className={`h-[7px] w-[7px] ${listening || speaking || isStreaming ? 'state-tick' : ''}`} style={{ backgroundColor: listening ? 'var(--danger)' : 'var(--verified)' }} />
-                  {listening ? 'Listening to you' : speaking ? 'Speaking' : isStreaming ? 'Working on it' : 'Ready when you are'}
-                </p>
-              </div>
-              <div className="min-w-0">
-                <h1 className="display-type text-[32px] leading-[1.12] font-semibold min-[560px]:text-[44px]">
-                  {greetingForHour(hour)}
-                </h1>
-                <div className="speech-bubble agent-line-in relative mt-4 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4" aria-live="polite">
-                  <p className="text-[16px] leading-relaxed text-[var(--text)]">
-                    {agentNotice ?? homeLine({ threadCount: threads.length, memoryCount: 0, keysSet })}
-                  </p>
-                  <p className="micro-label mt-1.5 text-[var(--text-faint)]">Aletheia</p>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
-                  {[
-                    { icon: MessageCircleQuestion, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
-                    { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
-                    { icon: Layers, label: 'Go deep on the next one', action: () => { confirmDepth('deep'); focusAskBox(inputMode); } },
-                    { icon: History, label: 'What do you remember?', action: () => {
-                        setAgentNotice(threads.length === 0
-                          ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'
-                          : `I have ${threads.length} past ${threads.length === 1 ? 'conversation' : 'conversations'} saved in this browser, listed below. Open one and I pick up where we left off.`);
-                        setMemoryOpen(true);
-                      } },
-                  ].map((chip) => (
-                    <button key={chip.label} type="button" onClick={chip.action} className="command-chip inline-flex min-h-[44px] items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]">
-                      <chip.icon className="h-4 w-4" aria-hidden="true" />
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-5">
-                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document and I will check it claim by claim.' : 'Ask mode. One question, checked ledger out.'); }} />
-                  <div className="mt-3">
-                    <AskBox
-                      variant="home"
-                      selectedModel={selectedModel}
-                      isStreaming={isStreaming}
-                      onSubmit={(q) => submitQuestion(q)}
-                      keySource={selectedKeySource}
-                      onOpenKeySettings={() => setSettingsOpen(true)}
-                      disabledReason={askDisabledReason}
-                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask her'}
-                      rows={inputMode === 'paste' ? 7 : 3}
-                      submitOnEnter={inputMode === 'ask'}
-                      voiceOn={voiceOn}
-                      onToggleVoice={toggleVoice}
-                      onListeningChange={setListening}
-                      onVoiceNote={setAgentNotice}
-                      placeholder={inputMode === 'paste' ? 'Paste any text here. A ChatGPT answer, an email, a news claim. I will check each factual claim and mark it in place.' : 'Talk to Aletheia. Ask anything factual...'}
-                    />
-                  </div>
-                  {inputMode === 'paste' && (
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Up to 12 claims per document. Opinions get labelled not checkable, never forced into a verdict.</p>
-                  )}
-                  {askDisabledReason && (
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">{askDisabledReason}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Separate second section: how she proves it. The ask den above
-              stands alone; nothing proof-related mixes into it. */}
-          <section aria-label="How Aletheia proves it" className="proof-section -mx-4 mt-16 px-4 py-12 md:-mx-6 md:px-6 md:py-14">
+          <section aria-label="How Aletheia proves it" className="proof-section -mx-4 px-4 py-10 md:-mx-6 md:px-6 md:py-12">
           <div className="mb-10 flex items-center gap-4" aria-hidden="true">
             <span className="micro-label shrink-0 text-[var(--text-faint)]">The proof</span>
             <span className="h-px flex-1 bg-[var(--border-strong)]" />
-            <span className="micro-label shrink-0 text-[var(--text-faint)]">Below the ask</span>
+            <button type="button" onClick={() => focusAskBox(inputMode)} className="header-btn shrink-0">
+              Back to Ask
+            </button>
           </div>
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
             <div className="max-w-[760px]">
@@ -1676,7 +1621,7 @@ export default function HomePage() {
             <div className="grid border-b border-[var(--border)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
               <div className="px-4 py-4">
                 <p className="text-[15px] leading-relaxed text-[var(--text-soft)]">
-                  Talk to me above. When I answer, my verdict comes first in plain words, then the trail underneath: every claim, its exact fetched passage, and the code check that passed or failed.
+                  Ask me in the Ask section. When I answer, my verdict comes first in plain words, then the trail underneath: every claim, its exact fetched passage, and the code check that passed or failed.
                 </p>
                 <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
                   <li><span className="font-medium text-[var(--text)]">Ask</span> and I break it into claims, fetch live sources, check numbers, dates and names in code.</li>
@@ -1828,6 +1773,87 @@ export default function HomePage() {
               </button>
             ))}
           </section>
+          </section>
+        </main>
+      ) : !activeThread ? (
+        <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
+          {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
+          {/* Ask section only. Proof is a separate sidebar section. */}
+          <div className="mb-5 flex items-center gap-4" aria-hidden="true">
+            <span className="micro-label shrink-0 text-[var(--text-faint)]">Ask Aletheia</span>
+            <span className="h-px flex-1 bg-[var(--border)]" />
+          </div>
+          <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
+            <TickRuler />
+            <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
+              <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
+                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="shrink-0">
+                  <AletheiaAvatar state={avatarState} size={168} />
+                </button>
+                <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
+                <p className="flex items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
+                  <span aria-hidden="true" className={`h-[7px] w-[7px] ${listening || speaking || isStreaming ? 'state-tick' : ''}`} style={{ backgroundColor: listening ? 'var(--danger)' : 'var(--verified)' }} />
+                  {listening ? 'Listening to you' : speaking ? 'Speaking' : isStreaming ? 'Working on it' : 'Ready when you are'}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <h1 className="display-type text-[32px] leading-[1.12] font-semibold min-[560px]:text-[44px]">
+                  {greetingForHour(hour)}
+                </h1>
+                <div className="speech-bubble agent-line-in relative mt-4 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4" aria-live="polite">
+                  <p className="text-[16px] leading-relaxed text-[var(--text)]">
+                    {agentNotice ?? homeLine({ threadCount: threads.length, memoryCount: 0, keysSet })}
+                  </p>
+                  <p className="micro-label mt-1.5 text-[var(--text-faint)]">Aletheia</p>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
+                  {[
+                    { icon: MessageCircleQuestion, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
+                    { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
+                    { icon: Layers, label: 'Go deep on the next one', action: () => { confirmDepth('deep'); focusAskBox(inputMode); } },
+                    { icon: History, label: 'What do you remember?', action: () => {
+                        setAgentNotice(threads.length === 0
+                          ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'
+                          : `I have ${threads.length} past ${threads.length === 1 ? 'conversation' : 'conversations'} saved in this browser, listed below. Open one and I pick up where we left off.`);
+                        setMemoryOpen(true);
+                      } },
+                  ].map((chip) => (
+                    <button key={chip.label} type="button" onClick={chip.action} className="command-chip inline-flex min-h-[44px] items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]">
+                      <chip.icon className="h-4 w-4" aria-hidden="true" />
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-5">
+                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document and I will check it claim by claim.' : 'Ask mode. One question, checked ledger out.'); }} />
+                  <div className="mt-3">
+                    <AskBox
+                      variant="home"
+                      selectedModel={selectedModel}
+                      isStreaming={isStreaming}
+                      onSubmit={(q) => submitQuestion(q)}
+                      keySource={selectedKeySource}
+                      onOpenKeySettings={() => setSettingsOpen(true)}
+                      disabledReason={askDisabledReason}
+                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask her'}
+                      rows={inputMode === 'paste' ? 7 : 3}
+                      submitOnEnter={inputMode === 'ask'}
+                      voiceOn={voiceOn}
+                      onToggleVoice={toggleVoice}
+                      onListeningChange={setListening}
+                      onVoiceNote={setAgentNotice}
+                      placeholder={inputMode === 'paste' ? 'Paste any text here. A ChatGPT answer, an email, a news claim. I will check each factual claim and mark it in place.' : 'Talk to Aletheia. Ask anything factual...'}
+                    />
+                  </div>
+                  {inputMode === 'paste' && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Up to 12 claims per document. Opinions get labelled not checkable, never forced into a verdict.</p>
+                  )}
+                  {askDisabledReason && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">{askDisabledReason}</p>
+                  )}
+                </div>
+              </div>
+            </div>
           </section>
 
           {threads.length > 0 && (
