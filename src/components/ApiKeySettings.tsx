@@ -173,10 +173,12 @@ export function ApiKeySettings({
 
         <div className="px-4 py-4">
           <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
-            Aletheia runs entirely on your own keys. There is no server key.
-            Keys are stored only in this browser and sent only to the provider
-            you pick, through this site&apos;s server. They are never stored
-            on the server, never put in a URL, and never shown after saving.
+            Aletheia is ready by default on a shared Groq key, with fair-use
+            limits. Using your own key is optional: it overrides the default,
+            lifts the shared limits, and unlocks Deep depth. Your keys are
+            stored only in this browser and sent only to the provider you
+            pick, through this site&apos;s server. They are never stored on
+            the server, never put in a URL, and never shown after saving.
           </p>
 
           <h3 className="mt-5 text-[12px] font-semibold tracking-wide text-[var(--text-muted)]">

@@ -145,7 +145,7 @@ export function ModelPicker({
             : 'Change model'
         }
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 max-w-[118px] min-[480px]:max-w-[170px] items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50 min-[560px]:max-w-[240px]"
+        className="header-btn max-w-[150px] min-[480px]:max-w-[190px] disabled:cursor-not-allowed disabled:opacity-50 min-[560px]:max-w-[250px]"
       >
         <span className="truncate">
           <span className="text-[var(--text-muted)]">

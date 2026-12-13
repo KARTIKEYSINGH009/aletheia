@@ -1,22 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import {
-  FOX_TAIL, FOX_BODY, FOX_LEGR, FOX_HEAD, FOX_EARL, FOX_EARR,
-  FOX_BROWL, FOX_BROWR, FOX_HEADCROP, FOX_PART_POS,
-} from '@/lib/foxAvatar';
+import React, { useEffect, useRef, useState } from 'react';
+import { renderFoxWarp, FOX_WARP_REST, type FoxWarpParams } from '@/lib/foxWarp';
 
 /*
-  Aletheia, the fox. Kartikey's exact chosen character, recreated as a
-  puppet with bones: the original image was cut out from its green
-  background and sliced into rig parts (tail, body, front leg, head,
-  ears, brows) with inpainted overlaps, embedded as data URLs.
-  Eyelids and mouth cavity are small recreated overlays matching her
-  fur. Spring physics per bone channel, squash and stretch, secondary
-  lag on ears and tail, blinking, cursor gaze by head turn, breathing.
-  States set target poses; springs settle with overshoot.
-  This is our recreation of the puppet method, not any internal
-  pipeline of another product. Reduced motion: still pose.
+  Aletheia, the exact chosen fox. Zero slicing: the whole image is
+  rendered through a WebGL mesh warp (src/lib/foxWarp.ts) whose
+  displacement weight is 0 at her paws and lower legs, rising to
+  head, ears and tail. Legs stay anchored and pixel-identical.
+  Blink and squint are feathered eyelid patches in sampled fur
+  colour; gaze shifts sampling inside the iris. A spring container
+  (transform-origin 50% 90%) adds macro motion, and the ground
+  shadow counter-scales. If WebGL fails, the whole image shows.
+  Reduced motion: one static frame. Small sizes: static head crop.
 */
 
 export type AvatarState =
@@ -39,37 +35,32 @@ export const AVATAR_LINES: Record<AvatarState, string> = {
   speaking: 'Here is what I found.',
 };
 
-type Channel =
-  | 'rootY' | 'squash' | 'rootRot' | 'breathe' | 'headTilt' | 'headX' | 'headY'
-  | 'earL' | 'earR' | 'browY' | 'browAngle' | 'lid' | 'lidAsym' | 'mouth'
-  | 'tail' | 'leg' | 'lean';
-
-type Pose = Record<Channel, number>;
-
-const BASE: Pose = {
-  rootY: 0, squash: 1, rootRot: 0, breathe: 1, headTilt: 0, headX: 0, headY: 0,
-  earL: 0, earR: 0, browY: 0, browAngle: 0, lid: 0, lidAsym: 0, mouth: 0,
-  tail: 0, leg: 0, lean: 0,
-};
-
-/* Ear positive = perk outward. Leg positive = paw raised forward.
-   Head tilt degrees, translations in canvas percent-ish units. */
+/* Macro container pose: x/y percent of size, rot degrees. */
+interface Pose { x: number; y: number; rot: number; scale: number; squash: number }
+const BASE: Pose = { x: 0, y: 0, rot: 0, scale: 1, squash: 1 };
 const POSES: Record<AvatarState, Partial<Pose>> = {
   idle: {},
-  attentive: { headTilt: -4, headY: -0.8, lean: 0.8, earL: 5, earR: 5, browY: -0.7, lid: -0.25, tail: 3 },
-  listening: { headTilt: -8, lean: 1, earL: 6, earR: 1, browY: -0.9, lid: 0.1, tail: 2 },
-  speaking: { earL: 3, earR: 3, browY: -0.5, tail: 4 },
-  searching: { earL: 5, earR: 5, browY: 0.3, browAngle: 4, lid: 0.15, tail: 5 },
-  checking: { headTilt: 7, headY: 1, lean: 1.2, earL: 6, earR: -2, lid: 0.2, lidAsym: 0.55, browY: 0.5, browAngle: 6, leg: 6 },
-  deep: { headY: 2.2, headTilt: 2, lean: 1.4, earL: -4, earR: -4, lid: 0.45, browY: 0.7, browAngle: 7, tail: -2 },
-  verified: { earL: 7, earR: 7, browY: -1.2, lid: 0.55, mouth: 0.35, tail: 8, leg: 17 },
-  weak: { headTilt: 5, rootY: 1, earL: -5, earR: 2, browY: -0.9, browAngle: -7, lid: 0.25, tail: -4, squash: 0.985 },
-  notfound: { rootY: 1.8, headY: 2.4, headTilt: 3, earL: -6, earR: -6, lid: 0.5, browY: -0.6, browAngle: -6, tail: -6, squash: 0.98 },
-  premise: { lean: -1.2, headY: -0.6, earL: 5, earR: 5, lid: 0.3, browY: 0.8, browAngle: 8, leg: 33, tail: -3 },
-  error: { headTilt: -5, headY: 1.2, earL: -7, earR: -7, browY: -1, browAngle: -8, lid: 0.7, mouth: 0.25, tail: -5 },
+  attentive: { y: -1.2, rot: -1.6, scale: 1.025 },
+  listening: { y: -1, rot: -3.6, scale: 1.03 },
+  speaking: { y: -0.6, rot: -0.8, scale: 1.015 },
+  searching: { y: -0.8, scale: 1.02 },
+  checking: { y: 0.8, rot: 2.2, scale: 1.035 },
+  deep: { y: 1.8, rot: 1.2, scale: 1.045, squash: 0.99 },
+  verified: { y: -1.5, rot: -1.2, scale: 1.03 },
+  weak: { y: 1.2, rot: 1.8, scale: 0.99, squash: 0.985 },
+  notfound: { y: 2.2, rot: 2.2, scale: 0.985, squash: 0.98 },
+  premise: { y: 0.4, rot: -0.8, scale: 1.02 },
+  error: { y: 1.4, rot: -3, scale: 0.99 },
 };
 
-const CHANNELS = Object.keys(BASE) as Channel[];
+/* State lid closure (before blink is layered on top). */
+const STATE_LIDS: Record<AvatarState, [number, number]> = {
+  idle: [0, 0], attentive: [0, 0], listening: [0, 0], speaking: [0.08, 0.08],
+  searching: [0.12, 0.12], checking: [0.55, 0.15], deep: [0.3, 0.3],
+  verified: [0.42, 0.42], weak: [0.3, 0.22], notfound: [0.38, 0.38],
+  premise: [0, 0], error: [0.4, 0.32],
+};
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function statusColour(state: AvatarState): string {
@@ -79,13 +70,31 @@ function statusColour(state: AvatarState): string {
   return 'var(--accent)';
 }
 
-/* Canvas is the sliced image space, 1056 x 1461. Part positions are
-   percent of canvas; pivots below are percent too. */
-const PARTS = [
-  { name: 'tail', src: FOX_TAIL, pos: FOX_PART_POS.tail, origin: '12% 22%' },
-  { name: 'body', src: FOX_BODY, pos: FOX_PART_POS.body, origin: '42% 88%' },
-  { name: 'legR', src: FOX_LEGR, pos: FOX_PART_POS.legR, origin: '50% 6%' },
-] as const;
+interface Entry { tick: (now: number) => void }
+const entries = new Set<Entry>();
+let schedulerRaf = 0;
+function schedulerLoop(now: number) {
+  schedulerRaf = requestAnimationFrame(schedulerLoop);
+  entries.forEach((entry) => entry.tick(now));
+}
+function registerEntry(entry: Entry): () => void {
+  entries.add(entry);
+  if (entries.size === 1) schedulerRaf = requestAnimationFrame(schedulerLoop);
+  return () => {
+    entries.delete(entry);
+    if (entries.size === 0) cancelAnimationFrame(schedulerRaf);
+  };
+}
+
+/* Spring channels: macro pose plus warp params, one integrator. */
+type Channels = Pose & FoxWarpParams;
+const REST: Channels = { ...BASE, ...FOX_WARP_REST };
+const CHANNEL_KEYS = Object.keys(REST) as Array<keyof Channels>;
+const STIFF: Partial<Record<keyof Channels, number>> = {
+  rot: 70, x: 70, headRot: 90, headX: 90, headY: 90,
+  earL: 160, earR: 160, tail: 45, lidL: 260, lidR: 260,
+  gazeX: 140, gazeY: 140, muzzle: 180,
+};
 
 export function AletheiaAvatar({
   state = 'idle',
@@ -97,259 +106,281 @@ export function AletheiaAvatar({
   label?: string;
 }) {
   const rootRef = useRef<HTMLSpanElement>(null);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const shadowRef = useRef<HTMLSpanElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const small = size < 56;
+  const warp = size >= 64;
+  const [src, setSrc] = useState<string | null>(null);
+  const [fullSrc, setFullSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    import('@/lib/foxImage').then((mod) => {
+      if (!alive) return;
+      setFullSrc(mod.FOX_FULL);
+      setSrc(small ? mod.FOX_HEADCROP : mod.FOX_FULL);
+    }).catch(() => { /* placeholder stays */ });
+    return () => { alive = false; };
+  }, [small]);
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || small) return;
-    const part = (n: string) => root.querySelector<HTMLElement>(`[data-part="${n}"]`);
-    const els = {
-      root: part('root'), tail: part('tail'), body: part('body'), leg: part('legR'),
-      head: part('head'), earL: part('earL'), earR: part('earR'),
-      browL: part('browL'), browR: part('browR'),
-      lidL: part('lidL'), lidR: part('lidR'), mouth: part('mouth'),
-    };
+    const wrap = wrapRef.current;
+    if (!root || !wrap || small || !fullSrc) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const val: Pose = { ...BASE, ...POSES[stateRef.current] };
-    const vel = Object.fromEntries(CHANNELS.map((c) => [c, 0])) as Record<Channel, number>;
+    const val: Channels = { ...REST, ...POSES[stateRef.current] };
+    const vel = {} as Record<keyof Channels, number>;
+    for (const k of CHANNEL_KEYS) vel[k] = 0;
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    let warpLive = false;
 
-    const render = () => {
-      const v = val;
-      if (els.root) els.root.style.transform =
-        `translateY(${v.rootY.toFixed(2)}%) rotate(${v.rootRot.toFixed(2)}deg) scale(${(2 - v.squash).toFixed(3)}, ${v.squash.toFixed(3)})`;
-      if (els.tail) els.tail.style.transform = `rotate(${v.tail.toFixed(2)}deg)`;
-      if (els.body) els.body.style.transform =
-        `translateX(${v.lean.toFixed(2)}%) scale(${(2 - v.breathe).toFixed(3)}, ${v.breathe.toFixed(3)})`;
-      if (els.leg) els.leg.style.transform = `rotate(${(-v.leg).toFixed(2)}deg)`;
-      if (els.head) els.head.style.transform =
-        `translate(${v.headX.toFixed(2)}%, ${(v.headY + v.lean * 0.4).toFixed(2)}%) rotate(${v.headTilt.toFixed(2)}deg)`;
-      if (els.earL) els.earL.style.transform = `rotate(${(-v.earL).toFixed(2)}deg)`;
-      if (els.earR) els.earR.style.transform = `rotate(${v.earR.toFixed(2)}deg)`;
-      if (els.browL) els.browL.style.transform =
-        `translateY(${v.browY.toFixed(2)}%) rotate(${v.browAngle.toFixed(2)}deg)`;
-      if (els.browR) els.browR.style.transform =
-        `translateY(${v.browY.toFixed(2)}%) rotate(${(-v.browAngle).toFixed(2)}deg)`;
-      const lidL = clamp(v.lid + v.lidAsym, -0.3, 1);
-      const lidR = clamp(v.lid, -0.3, 1);
-      if (els.lidL) els.lidL.style.transform = `scaleY(${clamp(0.25 + lidL * 0.95, 0.05, 1.2).toFixed(3)})`;
-      if (els.lidR) els.lidR.style.transform = `scaleY(${clamp(0.25 + lidR * 0.95, 0.05, 1.2).toFixed(3)})`;
-      if (els.mouth) {
-        const m = clamp(v.mouth, 0, 1);
-        els.mouth.style.transform = `scale(1, ${Math.max(0.06, m).toFixed(3)})`;
-        els.mouth.style.opacity = m > 0.05 ? '1' : '0';
+    const draw = () => {
+      wrap.style.transform =
+        `translate(${val.x}%, ${val.y}%) rotate(${val.rot}deg) ` +
+        `scale(${val.scale / Math.sqrt(val.squash)}, ${val.scale * val.squash})`;
+      const shadow = shadowRef.current;
+      if (shadow) {
+        const lift = clamp(-val.y / 7, 0, 1);
+        shadow.style.transform = `translateX(-50%) scaleX(${1 - lift * 0.28})`;
+        shadow.style.opacity = String(0.32 - lift * 0.16);
       }
-      root.dataset.rigHeadTilt = v.headTilt.toFixed(2);
-      root.dataset.rigEarL = v.earL.toFixed(2);
-      root.dataset.rigTail = v.tail.toFixed(2);
-      root.dataset.rigMouth = clamp(v.mouth, 0, 1).toFixed(2);
-      root.dataset.rigBlink = val.lid > 0.6 ? '1' : '0';
+      if (warp && canvasRef.current) {
+        const ok = renderFoxWarp(canvasRef.current, fullSrc, val, size * dpr);
+        if (ok && !warpLive) {
+          warpLive = true;
+          canvasRef.current.style.opacity = '1';
+          if (imgRef.current) imgRef.current.style.opacity = '0';
+          root.dataset.foxWarp = 'webgl';
+        }
+      }
+      root.dataset.rigRot = val.rot.toFixed(2);
+      root.dataset.rigY = val.y.toFixed(2);
+      root.dataset.rigLid = Math.max(val.lidL, val.lidR).toFixed(2);
+      root.dataset.rigTail = val.tail.toFixed(3);
     };
 
     if (reduced) {
       root.dataset.reducedMotion = 'true';
-      render();
-      return;
+      const [l, r] = STATE_LIDS[stateRef.current];
+      val.lidL = l; val.lidR = r;
+      // Texture may need a moment; retry the static frame briefly.
+      draw();
+      const retry = window.setInterval(draw, 250);
+      const stop = window.setTimeout(() => window.clearInterval(retry), 3000);
+      return () => { window.clearInterval(retry); window.clearTimeout(stop); };
     }
 
-    let raf = 0;
-    let running = true;
     let visible = true;
-    let gazeX = 0, gazeY = 0;
-    let waveUntil = 0;
-    let blinkStart = -1, blinkCount = 0;
-    let nextBlink = performance.now() + 1400 + Math.random() * 2200;
-    let fidgetUntil = 0, fidgetKind = 0, nextFidget = performance.now() + 3600;
+    let cursorX = 0;
+    let cursorY = 0;
+    let cursorSeen = false;
+    let hoverUntil = 0;
     let stateSince = performance.now();
     let lastState = stateRef.current;
     let last = performance.now();
     const t0 = performance.now();
+    // Blink schedule: idle double-blinks, others single.
+    let nextBlink = t0 + 1400 + Math.random() * 2200;
+    let blinkStart = -1;
+    let blinkDouble = false;
+    // Ear twitch schedule.
+    let nextTwitch = t0 + 2600 + Math.random() * 3600;
+    let twitchStart = -1;
+    let twitchEar: 'earL' | 'earR' = 'earL';
 
     const onPointer = (e: PointerEvent) => {
       const r = root.getBoundingClientRect();
-      gazeX = clamp(((e.clientX - (r.left + r.width / 2)) / Math.max(window.innerWidth, 1)) * 2.4, -1, 1);
-      gazeY = clamp(((e.clientY - (r.top + r.height / 2)) / Math.max(window.innerHeight, 1)) * 2.4, -1, 1);
+      cursorX = clamp((e.clientX - (r.left + r.width / 2)) / Math.max(window.innerWidth, 1) * 2, -1, 1);
+      cursorY = clamp((e.clientY - (r.top + r.height / 2)) / Math.max(window.innerHeight, 1) * 2, -1, 1);
+      cursorSeen = true;
     };
-    const onEnter = () => { waveUntil = performance.now() + 1300; };
+    const onEnter = () => { hoverUntil = performance.now() + 1100; };
     const io = new IntersectionObserver(
-      (entries) => { visible = entries[0]?.isIntersecting ?? true; },
-      { threshold: 0.05 }
+      (es) => { visible = es[0]?.isIntersecting ?? true; },
+      { threshold: 0.05 },
     );
     io.observe(root);
     window.addEventListener('pointermove', onPointer, { passive: true });
     root.addEventListener('pointerenter', onEnter);
 
-    const tick = (now: number) => {
-      if (!running) return;
-      raf = requestAnimationFrame(tick);
-      if (document.hidden || !visible) { last = now; return; }
-      const dt = clamp((now - last) / 1000, 0.001, 0.05);
-      last = now;
-      const t = (now - t0) / 1000;
-      const st = stateRef.current;
-      if (st !== lastState) { lastState = st; stateSince = now; }
-      const stateT = (now - stateSince) / 1000;
+    const entry: Entry = {
+      tick: (now) => {
+        if (document.hidden || !visible) { last = now; return; }
+        const dt = clamp((now - last) / 1000, 0.001, 0.05);
+        last = now;
+        const t = (now - t0) / 1000;
+        const st = stateRef.current;
+        if (st !== lastState) { lastState = st; stateSince = now; }
+        const stateT = (now - stateSince) / 1000;
+        const hover = now < hoverUntil;
 
-      const pose: Pose = { ...BASE, ...POSES[st] };
-      /* Breathing, idle sway, tail wag with lag, ear sway. */
-      pose.breathe += Math.sin(t * (Math.PI * 2 / 4.2)) * 0.008;
-      pose.rootY += Math.sin(t * (Math.PI * 2 / 4.2) + 0.6) * 0.35;
-      pose.headTilt += Math.sin(t * 0.45) * 1.4 + Math.sin(t * 0.21 + 2) * 0.9;
-      pose.earL += Math.sin(t * 1.1 + 0.7) * 1.6;
-      pose.earR += Math.sin(t * 1.1 + 1.2) * 1.6;
-      pose.tail += Math.sin(t * (st === 'verified' || st === 'speaking' ? 5.2 : 1.9)) *
-        (st === 'verified' ? 5 : st === 'speaking' ? 3.4 : 2.2);
+        const target: Channels = { ...REST, ...POSES[st] };
+        // Breathing: chest warp plus a whisper of container bob.
+        const breathRate = st === 'deep' ? 5.6 : st === 'searching' ? 3.4 : 4.2;
+        target.breath = Math.sin(t * (Math.PI * 2 / breathRate));
+        target.squash += target.breath * 0.006;
+        target.y += target.breath * 0.35;
+        // Tail sway, frozen on premise, fast wag when verified.
+        if (st === 'verified') target.tail = Math.sin(t * 9) * 0.075;
+        else if (st === 'premise') target.tail = 0;
+        else if (st === 'error' || st === 'notfound') target.tail = Math.sin(t * 0.7) * 0.012;
+        else target.tail = Math.sin(t * 0.95) * 0.038 + Math.sin(t * 0.37) * 0.014;
 
-      /* Micro fidgets: ear twitch, head cock, tail flick, paw tap. */
-      if (now > nextFidget && (st === 'idle' || st === 'attentive')) {
-        fidgetKind = Math.floor(Math.random() * 4);
-        fidgetUntil = now + 600;
-        nextFidget = now + 3600 + Math.random() * 4400;
-      }
-      if (now < fidgetUntil) {
-        const f = Math.sin(((fidgetUntil - now) / 600) * Math.PI);
-        if (fidgetKind === 0) pose.earL += f * 7;
-        if (fidgetKind === 1) pose.headTilt += f * 4;
-        if (fidgetKind === 2) pose.tail += f * 7;
-        if (fidgetKind === 3) pose.leg += f * 7;
-      }
-
-      /* Gaze by head turn toward cursor; scanning when searching. */
-      if (st === 'searching') {
-        const scan = Math.sin(t * 1.7);
-        pose.headTilt += scan * 6;
-        pose.headX += scan * 2.2;
-        pose.earL += Math.sin(t * 3.4) * 3;
-        pose.earR += Math.sin(t * 3.4 + Math.PI) * 3;
-      } else if (st === 'checking') {
-        pose.headX += Math.sin(t * 1.2) * 1.1;
-        pose.leg += Math.abs(Math.sin(t * 5)) * 3;
-      } else if (st === 'deep') {
-        pose.headX += Math.sin(t * 0.7) * 0.8;
-        pose.headY += Math.sin(t * 0.9) * 0.4;
-      } else {
-        pose.headTilt += gazeX * 5;
-        pose.headX += gazeX * 1.8;
-        pose.headY += gazeY * 1.1;
-        pose.earL += Math.abs(gazeX) * 2;
-        pose.earR += Math.abs(gazeX) * 2;
-      }
-
-      if (st === 'speaking') {
-        const viseme = ((Math.floor(t * 6.5) % 4) + 4) % 4;
-        pose.mouth = [0.04, 0.42, 0.95, 0.62][viseme] + Math.abs(Math.sin(t * 13)) * 0.06;
-        pose.headY += Math.abs(Math.sin(t * 3.25)) * 0.7;
-        pose.earL += Math.sin(t * 6.5) * 2.4;
-        pose.earR += Math.sin(t * 6.5 + 0.5) * 2.4;
-      }
-      if (st === 'listening') {
-        pose.headTilt += Math.sin(t * 1.4) * 1.4;
-        pose.earL += Math.sin(t * 2.8) * 2.4;
-      }
-      /* Verified: joyful jump with squash, ears up, tail wagging. */
-      if (st === 'verified' && stateT < 1.8) {
-        const jump = Math.abs(Math.sin(stateT * Math.PI * 1.7)) * Math.max(0, 1 - stateT / 1.8);
-        pose.rootY -= jump * 7;
-        pose.squash += jump * 0.05 - (stateT > 0.4 && stateT < 0.58 ? 0.05 : 0);
-        pose.rootRot += Math.sin(stateT * Math.PI * 3.4) * 3 * (1 - stateT / 1.8);
-        pose.earL += jump * 5;
-        pose.earR += jump * 5;
-      }
-      /* Premise: paw raised in stop, head shake, then firm still. */
-      if (st === 'premise' && stateT < 0.9) {
-        const decay = 1 - stateT / 0.9;
-        pose.headTilt += Math.sin(stateT * 26) * 3.6 * decay;
-        pose.headX += Math.sin(stateT * 26) * 1.6 * decay;
-      }
-      if (st === 'notfound' && stateT < 1.4) {
-        pose.headTilt += Math.sin(stateT * 9) * 3 * (1 - stateT / 1.4);
-      }
-      if (st === 'weak') {
-        pose.rootRot += Math.sin(t * 2.6) * 1.4;
-        pose.headTilt += Math.sin(t * 2.6) * 1.4;
-      }
-      if (st === 'error') {
-        pose.rootRot += Math.sin(t * 2.3) * 3.4;
-        pose.headX += Math.sin(t * 29) * 0.5;
-        pose.rootY += Math.abs(Math.sin(t * 14.5)) * 0.6;
-      }
-      /* Hover: happy bounce, ears perk, paw wave. */
-      if (now < waveUntil && st === 'idle') {
-        pose.rootY -= Math.abs(Math.sin(now / 140)) * 2.6;
-        pose.leg = 24 + Math.sin(now / 70) * 9;
-        pose.earL = 7; pose.earR = 7;
-        pose.browY = -1;
-        pose.headTilt += 3;
-      }
-
-      /* Blinking over her sleepy half-lids, occasional double. */
-      if (blinkStart < 0 && now > nextBlink && st !== 'error') {
-        blinkStart = now;
-        blinkCount = Math.random() < 0.2 ? 2 : 1;
-      }
-      if (blinkStart >= 0) {
-        const phase = (now - blinkStart) / 170;
-        if (phase >= blinkCount) {
-          blinkStart = -1;
-          nextBlink = now + 3200 + Math.random() * 3400;
-        } else {
-          pose.lid = Math.max(pose.lid, Math.sin((phase % 1) * Math.PI));
+        // Gaze and head follow.
+        if (cursorSeen && (st === 'idle' || st === 'attentive' || st === 'listening' || hover)) {
+          target.gazeX = cursorX;
+          target.gazeY = cursorY * 0.7;
+          target.headRot = cursorX * 0.045;
+          target.headX = cursorX * 0.008;
+          target.headY = cursorY * 0.005;
+          target.x += cursorX * 1.1;
+          target.rot += cursorX * 1.6;
         }
-      }
+        if (hover && st === 'idle') {
+          // Buoyant: ears perk, lids open, gentle rise.
+          target.earL = -0.55; target.earR = -0.55;
+          target.y -= 1.6;
+          const f = (hoverUntil - now) / 1100;
+          target.y -= Math.abs(Math.sin(f * Math.PI * 2)) * 2.4;
+          target.squash += Math.sin(f * Math.PI * 2) * 0.016;
+        }
+        if (st === 'listening') {
+          target.earL = -0.4 + Math.sin(t * 2.1) * 0.18;
+          target.earR = -0.25;
+          target.headRot += -0.05 + Math.sin(t * 1.35) * 0.02;
+        }
+        if (st === 'speaking') {
+          target.muzzle = 0.55 + Math.sin(t * 11) * 0.45;
+          target.y += -Math.abs(Math.sin(t * 3.4)) * 0.8;
+          target.headRot += Math.sin(t * 1.7) * 0.025;
+          target.earL = Math.sin(t * 3.4) * 0.12;
+          target.earR = Math.sin(t * 3.4 + 0.6) * 0.12;
+        }
+        if (st === 'searching') {
+          const scan = Math.sin(t * 1.6);
+          target.headRot = scan * 0.085;
+          target.headX = scan * 0.014;
+          target.x += scan * 2.0;
+          target.rot += scan * 2.4;
+          // Gaze darts: stepped targets, spring makes them snap.
+          const step = Math.floor(t / 0.72);
+          target.gazeX = Math.sin(step * 12.9898) * 0.95;
+          target.gazeY = Math.cos(step * 7.233) * 0.45;
+          // Ear radar: alternating perk.
+          target.earL = Math.max(0, Math.sin(t * 2.4)) * -0.6;
+          target.earR = Math.max(0, Math.sin(t * 2.4 + Math.PI)) * -0.6;
+        }
+        if (st === 'checking') {
+          // Freeze, skeptical tilt, one-eye squint (STATE_LIDS).
+          target.headRot = 0.06 + Math.sin(t * 0.8) * 0.012;
+          target.gazeX = 0.25;
+          target.gazeY = 0.35;
+          target.breath *= 0.45;
+        }
+        if (st === 'deep') {
+          target.headY = 0.012 + Math.sin(t * 0.85) * 0.004;
+          target.headRot = Math.sin(t * 0.6) * 0.03;
+          target.gazeY = 0.3;
+        }
+        if (st === 'verified' && stateT < 1.7) {
+          const jump = Math.abs(Math.sin(stateT * Math.PI * 1.6)) * Math.max(0, 1 - stateT / 1.7);
+          target.y -= jump * 6.0;
+          target.squash += jump * 0.03;
+          target.headY -= jump * 0.012; // nod through the jump
+          target.earL = -jump * 0.7;
+          target.earR = -jump * 0.7;
+        }
+        if (st === 'verified') target.breath = Math.abs(target.breath) * 0.9; // chest puff
+        if (st === 'premise') {
+          // Hard brake: recoil, ears snap, then firm stillness.
+          if (stateT < 0.55) {
+            const k = Math.sin((stateT / 0.55) * Math.PI);
+            target.x -= k * 2.6;
+            target.rot -= k * 2.2;
+            target.headX -= k * 0.016;
+            target.headRot -= k * 0.05;
+          }
+          target.earL = -0.85;
+          target.earR = -0.85;
+          target.gazeX = 0;
+          target.gazeY = -0.1;
+          target.breath *= 0.35;
+        }
+        if (st === 'notfound' && stateT < 1.3) {
+          target.headRot += Math.sin(stateT * 10) * 0.035 * (1 - stateT / 1.3);
+        }
+        if (st === 'weak') {
+          target.headRot += Math.sin(t * 2.4) * 0.02;
+          target.gazeY = 0.45;
+        }
+        if (st === 'error') {
+          target.x += Math.sin(t * 26) * 0.35; // micro-shake
+          target.headRot += Math.sin(t * 2.2) * 0.045;
+          target.earL = 0.55;
+          target.earR = 0.55; // droopy
+          target.gazeY = 0.55;
+        }
+        if (st === 'attentive') {
+          target.earL = -0.3;
+          target.earR = -0.3;
+        }
 
-      /* Springs: ears and tail looser for plush lag. */
-      for (const c of CHANNELS) {
-        const fast = c === 'lid' || c === 'mouth';
-        const loose = c === 'earL' || c === 'earR' || c === 'tail';
-        const stiff = fast ? 320 : loose ? 55 : 92;
-        const damp = fast ? 34 : loose ? 6.8 : 14.5;
-        const force = (pose[c] - val[c]) * stiff - vel[c] * damp;
-        vel[c] += force * dt;
-        val[c] += vel[c] * dt;
-      }
-      render();
+        // Ear micro-twitch, idle-family states only.
+        if (now >= nextTwitch && (st === 'idle' || st === 'attentive')) {
+          twitchStart = now;
+          twitchEar = Math.random() < 0.5 ? 'earL' : 'earR';
+          nextTwitch = now + 3000 + Math.random() * 4200;
+        }
+        if (twitchStart > 0) {
+          const tw = (now - twitchStart) / 1000;
+          if (tw < 0.42) target[twitchEar] += Math.sin(tw * Math.PI * 4.5) * (1 - tw / 0.42) * 0.8;
+          else twitchStart = -1;
+        }
+
+        // Blink: scheduled, double in idle, layered over state lids.
+        if (now >= nextBlink && blinkStart < 0) {
+          blinkStart = now;
+          blinkDouble = st === 'idle' && Math.random() < 0.45;
+        }
+        let blink = 0;
+        if (blinkStart > 0) {
+          const bt = (now - blinkStart) / 1000;
+          const one = (x: number) => (x < 0 || x > 0.24 ? 0 : Math.sin((x / 0.24) * Math.PI));
+          blink = Math.max(one(bt), blinkDouble ? one(bt - 0.34) : 0);
+          if (bt > (blinkDouble ? 0.62 : 0.28)) {
+            blinkStart = -1;
+            nextBlink = now + 2400 + Math.random() * 2800;
+          }
+        }
+        const [sl, sr] = STATE_LIDS[st];
+        target.lidL = clamp(Math.max(sl, blink), 0, 1);
+        target.lidR = clamp(Math.max(sr, blink), 0, 1);
+        if (hover && st === 'idle') { target.lidL *= 0.3; target.lidR *= 0.3; }
+
+        for (const k of CHANNEL_KEYS) {
+          const stiff = STIFF[k] ?? 95;
+          const damp = 2 * Math.sqrt(stiff) * (k === 'tail' || k === 'earL' || k === 'earR' ? 0.55 : 0.82);
+          const force = (target[k] - val[k]) * stiff - vel[k] * damp;
+          vel[k] += force * dt;
+          val[k] += vel[k] * dt;
+        }
+        draw();
+      },
     };
-    raf = requestAnimationFrame(tick);
+    const unregister = registerEntry(entry);
+    draw();
 
     return () => {
-      running = false;
-      cancelAnimationFrame(raf);
+      unregister();
       io.disconnect();
       window.removeEventListener('pointermove', onPointer);
       root.removeEventListener('pointerenter', onEnter);
     };
-  }, [small]);
-
-  if (small) {
-    return (
-      <span
-        ref={rootRef}
-        role="img"
-        aria-label={label ?? `Aletheia, ${state}`}
-        data-avatar-state={state}
-        data-avatar-size="small"
-        className="avatar-root avatar-fox-small"
-        style={{ width: size, height: size }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={FOX_HEADCROP} alt="" draggable={false} />
-        {size >= 34 && (
-          <span className="avatar-status-dot" aria-hidden="true" style={{ background: statusColour(state) }} />
-        )}
-      </span>
-    );
-  }
-
-  const imgStyle = (pos: { left: number; top: number; width: number; height: number }, origin: string) =>
-    ({
-      position: 'absolute',
-      left: `${pos.left}%`, top: `${pos.top}%`,
-      width: `${pos.width}%`, height: `${pos.height}%`,
-      transformOrigin: origin,
-      pointerEvents: 'none',
-      userSelect: 'none',
-    }) as React.CSSProperties;
+  }, [small, warp, size, fullSrc]);
 
   return (
     <span
@@ -357,44 +388,23 @@ export function AletheiaAvatar({
       role="img"
       aria-label={label ?? `Aletheia, ${state}`}
       data-avatar-state={state}
-      data-avatar-size={size >= 96 ? 'large' : 'medium'}
-      className="avatar-root"
+      data-avatar-size={small ? 'small' : size >= 96 ? 'large' : 'medium'}
+      data-exact-fox="true"
+      className={small ? 'avatar-root avatar-fox-small' : 'avatar-root avatar-fox-exact'}
       style={{ width: size, height: size }}
     >
-      <span className="avatar-fox-stage" aria-hidden="true">
-        <span className="avatar-fox-shadow" />
-        <span data-part="root" className="avatar-fox-root">
-          {PARTS.map((p) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={p.name} data-part={p.name} src={p.src} alt="" draggable={false}
-              style={imgStyle(p.pos, p.origin)} />
-          ))}
-          {/* Head bone: head, ears, brows, eyelids, mouth move together */}
-          <span data-part="head" className="avatar-fox-head">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img data-part="headImg" src={FOX_HEAD} alt="" draggable={false}
-              style={imgStyle(FOX_PART_POS.head, '50% 92%')} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img data-part="earL" src={FOX_EARL} alt="" draggable={false}
-              style={imgStyle(FOX_PART_POS.earL, '58% 90%')} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img data-part="earR" src={FOX_EARR} alt="" draggable={false}
-              style={imgStyle(FOX_PART_POS.earR, '42% 90%')} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img data-part="browL" src={FOX_BROWL} alt="" draggable={false}
-              style={imgStyle(FOX_PART_POS.browL, '50% 50%')} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img data-part="browR" src={FOX_BROWR} alt="" draggable={false}
-              style={imgStyle(FOX_PART_POS.browR, '50% 50%')} />
-            {/* Recreated eyelids matching her orange fur, blink bones */}
-            <span data-part="lidL" className="avatar-fox-lid" style={{ left: '17.5%', top: '23.4%' }} />
-            <span data-part="lidR" className="avatar-fox-lid" style={{ left: '35.2%', top: '23.4%' }} />
-            {/* Recreated mouth cavity under her nose, speaking bone */}
-            <span data-part="mouth" className="avatar-fox-mouth" />
-          </span>
-        </span>
+      {!small && <span ref={shadowRef} className="avatar-ground-shadow" aria-hidden="true" />}
+      {!small && state === 'verified' && <span className="avatar-verdict-ring" aria-hidden="true" />}
+      <span ref={wrapRef} className="avatar-fox-wrap" aria-hidden="true">
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img ref={imgRef} src={src} alt="" draggable={false} />
+        )}
+        {warp && <canvas ref={canvasRef} className="avatar-fox-canvas" style={{ opacity: 0 }} />}
       </span>
-      <span className="avatar-status-dot" aria-hidden="true" style={{ background: statusColour(state) }} />
+      {size >= 34 && (
+        <span className="avatar-status-dot" aria-hidden="true" style={{ background: statusColour(state) }} />
+      )}
     </span>
   );
 }
@@ -420,11 +430,13 @@ const SHEET_SIZES = [24, 34, 64, 128, 200];
 export function AvatarStateSheet() {
   return (
     <section aria-label="Avatar state sheet" className="border border-[var(--border-strong)] bg-[var(--surface)] p-5">
-      <h1 className="display-type text-[26px] font-semibold">Aletheia, the fox puppet</h1>
+      <h1 className="display-type text-[26px] font-semibold">Aletheia, the exact fox</h1>
       <p className="mt-1 text-[14px] text-[var(--text-muted)]">
-        Twelve poses, one rigged fox. Head, ears, brows, eyelids, mouth,
-        front paw and tail are separate bones on springs. She blinks,
-        breathes, follows your cursor, and her tail wags when proven.
+        Twelve poses of the exact chosen fox, whole image, zero slicing.
+        A mesh warp moves her head, ears, chest and tail while her legs
+        stay anchored. She blinks, her gaze follows you, she squints
+        while checking, wags when proven, and brakes hard on a false
+        premise.
       </p>
       <div className="mt-5 grid grid-cols-2 gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3 lg:grid-cols-4">
         {SHEET_STATES.map(({ state, plain }) => (
@@ -439,7 +451,7 @@ export function AvatarStateSheet() {
       </div>
       <h2 className="display-type mt-8 text-[20px] font-semibold">Legibility at size</h2>
       <p className="mt-1 text-[14px] text-[var(--text-muted)]">
-        The same fox at favicon, header, conversation, host and hero sizes.
+        The same exact fox at favicon, header, conversation, host and hero sizes.
       </p>
       <div className="mt-4 flex flex-wrap items-end gap-8 border border-[var(--border)] bg-[var(--surface)] px-5 py-5">
         {SHEET_SIZES.map((size) => (

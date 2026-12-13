@@ -11,6 +11,7 @@ import {
   streamSynthesizedAnswer,
 } from '@/lib/llm';
 import { searchAndVerifySources } from '@/lib/search';
+import { checkServerKeyUse, clientIp } from '@/lib/rateLimit';
 import type {
   AskRequestBody,
   Depth,
@@ -124,13 +125,31 @@ export async function POST(request: NextRequest) {
 
   const provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey);
 
+  // Owner's server key (Groq by default) powers visitors with no own key.
+  // Visitor BYO key always overrides inside resolveProvider and skips these
+  // shared-key protections. Server key itself is env-only, never sent out.
+  if (provider && !provider.byo) {
+    const check = checkServerKeyUse({
+      ip: clientIp(request),
+      kind,
+      depth,
+      queryLength: query.length,
+    });
+    if (!check.ok) {
+      return Response.json(
+        { error: check.error, code: check.code, canUseOwnKey: true },
+        { status: check.status }
+      );
+    }
+  }
+
   // Paste and Check works without a model key (extractive claim split), so
   // the missing-key failure only applies to Ask mode.
   if (kind === 'ask' && !wantsExtractive && !provider) {
     return Response.json(
       {
         error:
-          'No LLM API key is available. Aletheia runs on your own keys — add one in the "Your API key" settings (Groq, OpenRouter, Anthropic, or Llama API) — or run clearly labelled extractive mode using live web sources.',
+          'No LLM API key is available right now. Add your own key in Keys (Groq, OpenRouter, Anthropic, or Llama API), or run clearly labelled extractive mode using live web sources.',
         code: 'MISSING_API_KEY',
         canUseExtractive: true,
       },

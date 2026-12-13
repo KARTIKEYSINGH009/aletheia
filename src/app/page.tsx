@@ -220,35 +220,7 @@ const DEPTH_OPTIONS: Array<{ id: Depth; label: string; hint: string }> = [
   { id: 'deep', label: 'Deep', hint: 'More sources, second search for weak steps' },
 ];
 
-function SegmentedButton({
-  active,
-  onClick,
-  children,
-  title,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-  title?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      title={title}
-      onClick={onClick}
-      className={`inline-flex min-h-[32px] items-center border px-2.5 py-1 font-mono text-[11.5px] font-medium tracking-[0.04em] whitespace-nowrap uppercase transition-colors ${
-        active
-          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
-          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-soft)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Depth and source filters live in the top utility bar, wired to the same state. */
+/** Depth and source filters: grouped, translucent sliding selection. */
 function UtilityControls({
   depth,
   setDepth,
@@ -260,40 +232,55 @@ function UtilityControls({
   filters: SearchFilters;
   setFilters: (filters: SearchFilters) => void;
 }) {
+  const depthIndex = Math.max(0, DEPTH_OPTIONS.findIndex((o) => o.id === depth));
   return (
-    <>
-      <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Depth">
-        <span className="micro-label mr-0.5 hidden text-[var(--text-faint)] xl:inline">
+    <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2 min-[900px]:order-none min-[900px]:w-auto min-[900px]:flex-nowrap">
+      <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Depth">
+        <span className="hidden text-[11px] font-semibold tracking-[0.08em] text-[var(--text-faint)] uppercase min-[1500px]:inline">
           Depth
         </span>
-        {DEPTH_OPTIONS.map((option) => (
-          <SegmentedButton
-            key={option.id}
-            active={depth === option.id}
-            onClick={() => setDepth(option.id)}
-            title={option.hint}
-          >
-            {option.label}
-          </SegmentedButton>
-        ))}
+        <span className="depth-track">
+          <span
+            aria-hidden="true"
+            className="depth-thumb"
+            style={{ transform: `translateX(${depthIndex * 100}%)` }}
+          />
+          {DEPTH_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={depth === option.id}
+              title={option.hint}
+              onClick={() => setDepth(option.id)}
+              className="depth-btn"
+            >
+              {option.label}
+            </button>
+          ))}
+        </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Source filters">
-        <SegmentedButton
-          active={filters.officialOnly}
+      <span aria-hidden="true" className="header-divider hidden min-[900px]:block" />
+      <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Source filters">
+        <button
+          type="button"
+          aria-pressed={filters.officialOnly}
           onClick={() => setFilters({ ...filters, officialOnly: !filters.officialOnly })}
           title="Only government, university, and official sources"
+          className="filter-chip"
         >
           Official only
-        </SegmentedButton>
-        <SegmentedButton
-          active={filters.pastYear}
+        </button>
+        <button
+          type="button"
+          aria-pressed={filters.pastYear}
           onClick={() => setFilters({ ...filters, pastYear: !filters.pastYear })}
           title="Only sources from the past year"
+          className="filter-chip"
         >
           Past year
-        </SegmentedButton>
+        </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -444,6 +431,128 @@ function MemoryBar({
   );
 }
 
+/**
+ * Memory drawer: always opens, fresh home included. Shows every line she
+ * carries across saved conversations, deletable per line. Empty state in
+ * her voice when there is nothing yet.
+ */
+function MemoryPanel({
+  open,
+  threads,
+  activeThreadId,
+  onClose,
+  onDeleteLine,
+  onOpenThread,
+}: {
+  open: boolean;
+  threads: Thread[];
+  activeThreadId: string | null;
+  onClose: () => void;
+  onDeleteLine: (threadId: string, lineId: string) => void;
+  onOpenThread: (threadId: string) => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  const groups = threads
+    .map((thread) => ({
+      thread,
+      lines: memoryLines(thread).filter(
+        (line) => !(thread.deletedMemoryIds ?? []).includes(line.id)
+      ),
+    }))
+    .filter((group) => group.lines.length > 0);
+  const total = groups.reduce((sum, group) => sum + group.lines.length, 0);
+  return (
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="What Aletheia remembers">
+      <button
+        type="button"
+        aria-label="Close memory"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full cursor-default bg-black/45"
+      />
+      <aside className="memory-panel absolute top-0 right-0 flex h-full w-[min(420px,calc(100vw-24px))] flex-col border-l border-[var(--border-strong)] bg-[var(--surface)] shadow-[-12px_0_40px_rgb(60_35_5/0.25)]">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
+          <div>
+            <p className="micro-label text-[var(--accent)]">Memory · {total} {total === 1 ? 'line' : 'lines'}</p>
+            <h2 className="display-type mt-1 text-[22px] leading-tight font-semibold text-[var(--text)]">
+              What I am carrying
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)]">
+              Saved only in this browser. Delete a line and I drop it from what I carry forward.
+            </p>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close memory panel"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {total === 0 ? (
+            <div className="rounded-[20px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-5 py-8 text-center">
+              <Brain className="mx-auto h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
+              <p className="mt-3 text-[15px] leading-relaxed text-[var(--text)]">
+                Nothing yet. Ask me something and I will carry the trail here.
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-muted)]">
+                What you asked and what I concluded will appear here, and you can delete any line.
+              </p>
+            </div>
+          ) : (
+            groups.map(({ thread, lines }) => (
+              <section key={thread.id} className="mb-6 last:mb-0" aria-label={`Memory from ${thread.title}`}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="min-w-0 truncate text-[13px] font-semibold text-[var(--text)]">{thread.title}</h3>
+                  {thread.id !== activeThreadId && (
+                    <button
+                      type="button"
+                      onClick={() => { onClose(); onOpenThread(thread.id); }}
+                      className="shrink-0 text-[12px] font-semibold text-[var(--accent)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      Open
+                    </button>
+                  )}
+                </div>
+                <ul className="space-y-2">
+                  {lines.map((line) => (
+                    <li key={line.id} className="flex items-start gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <span className="micro-label text-[var(--accent)]">{line.label}</span>
+                        <p className="mt-0.5 text-[13px] leading-relaxed break-words text-[var(--text-soft)]">{line.text}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteLine(thread.id, line.id)}
+                        aria-label={`Delete memory: ${line.label}: ${line.text}`}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 /** Gutter preview for diagnostic rows: solid, dashed, or red T-bar stop. */
 function DiagnosticGutter({
   kind,
@@ -519,6 +628,7 @@ export default function HomePage() {
   });
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [threadsOpen, setThreadsOpen] = useState<boolean>(false);
+  const [memoryOpen, setMemoryOpen] = useState<boolean>(false);
   const [askFocused, setAskFocused] = useState<boolean>(false);
   const [showAvatarSheet, setShowAvatarSheet] = useState<boolean>(false);
   /* v4 agent presence: voice in/out, her spoken line, time-aware greeting. */
@@ -1068,7 +1178,8 @@ export default function HomePage() {
     );
   };
 
-  const keysSet = hasAnyByoKey || Boolean(byoTavilyKey);
+  const keysSet = hasAnyByoKey || Boolean(byoTavilyKey) || hasLlmKey === true;
+  const ownKeySet = hasAnyByoKey || Boolean(byoTavilyKey);
 
   /* Instructions she confirms back, Friday-style. */
   const confirmDepth = (next: Depth) => {
@@ -1182,16 +1293,16 @@ export default function HomePage() {
       document.querySelector<HTMLTextAreaElement>('main textarea, [data-ask-input] textarea, textarea')?.focus();
     }, 60);
   };
-  const scrollToMemory = () => {
-    const el = document.getElementById('memory-bar') ?? document.getElementById('recent-threads');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const openMemory = () => {
+    setThreadsOpen(false);
+    setMemoryOpen(true);
   };
-  const railIndex = settingsOpen ? 4 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
+  const railIndex = settingsOpen ? 4 : memoryOpen ? 3 : threadsOpen ? 2 : inputMode === 'paste' ? 1 : 0;
   const railItems = [
     { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
     { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
     { plain: 'Threads', Icon: MessagesSquare, action: () => setThreadsOpen((v) => !v) },
-    { plain: 'Memory', Icon: Brain, action: scrollToMemory },
+    { plain: 'Memory', Icon: Brain, action: openMemory },
     { plain: 'Keys', Icon: KeyRound, action: () => setSettingsOpen(true) },
   ];
 
@@ -1209,6 +1320,11 @@ export default function HomePage() {
         <nav className="relative">
           <span
             aria-hidden="true"
+            className="dock-selection absolute top-[3px] right-[10px] left-[10px] h-[62px]"
+            style={{ transform: `translateY(${railIndex * 68}px)` }}
+          />
+          <span
+            aria-hidden="true"
             className="rail-indicator absolute top-0 left-1 h-14 w-[4px] rounded-full bg-[var(--accent)]"
             style={{ transform: `translateY(${railIndex * 68 + 6}px)` }}
           />
@@ -1218,9 +1334,7 @@ export default function HomePage() {
               type="button"
               onClick={item.action}
               aria-current={railIndex === idx ? 'true' : undefined}
-              className={`flex h-[62px] w-full flex-col items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] ${
-                railIndex === idx ? 'bg-[var(--accent-subtle)] text-[var(--accent)]' : 'text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-              }`}
+              className="dock-item relative z-[1] flex h-[62px] w-full flex-col items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
             >
               <item.Icon size={21} strokeWidth={2} aria-hidden="true" />
               <span className="text-[12px] font-semibold">{item.plain}</span>
@@ -1238,24 +1352,24 @@ export default function HomePage() {
         onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}
       >
       {/* Top utility bar: wordmark, threads, depth, filters, model, keys, theme. */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border-strong)] bg-[var(--bg-canvas)]">
-        <div className="mx-auto flex w-full max-w-[1360px] flex-nowrap items-center gap-x-3 overflow-x-auto border-x border-[var(--border)] px-3 py-2 md:px-6">
+      <header className="header-bar sticky top-0 z-30 shrink-0">
+        <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 min-[900px]:flex-nowrap md:px-6">
           <button
             type="button"
             onClick={handleNewThread}
             className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
             aria-label="Aletheia, new thread"
           >
-            <span className="display-type text-[19px] font-bold tracking-[-0.02em]">
+            <span className="display-type text-[21px] font-bold tracking-[-0.02em]">
               Aletheia
             </span>
-            <span className="hidden items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-2 py-1 md:inline-flex" aria-live="polite">
+            <span className="hidden items-center gap-1.5 min-[1520px]:inline-flex" aria-live="polite">
               <span
                 aria-hidden="true"
-                className={`h-[7px] w-[7px] ${systemState === 'IDLE' ? '' : 'state-tick'}`}
+                className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`}
                 style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }}
               />
-              <span className="text-[12px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+              <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
                 {listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}
               </span>
             </span>
@@ -1267,9 +1381,9 @@ export default function HomePage() {
               aria-haspopup="true"
               aria-expanded={threadsOpen}
               onClick={() => setThreadsOpen((v) => !v)}
-              className="inline-flex h-8 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono text-[11.5px] font-medium tracking-[0.04em] whitespace-nowrap uppercase transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+              className="header-btn"
             >
-              Threads · {threads.length}
+              Threads <span className="text-[var(--text-faint)]">{threads.length}</span>
               <ChevronDown
                 className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${threadsOpen ? 'rotate-180' : ''}`}
                 aria-hidden="true"
@@ -1345,9 +1459,21 @@ export default function HomePage() {
             />
             <button
               type="button"
+              onClick={openMemory}
+              aria-haspopup="dialog"
+              aria-expanded={memoryOpen}
+              aria-label="Memory"
+              className="header-btn shrink-0"
+              title="What Aletheia remembers"
+            >
+              <Brain className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden min-[560px]:inline">Memory</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono text-[11.5px] font-medium tracking-[0.04em] whitespace-nowrap uppercase transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
-              title="Use your own API key (stored only in this browser)"
+              className="header-btn shrink-0"
+              title="Optional: use your own API key (stored only in this browser). Default Groq is ready without one."
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
@@ -1356,7 +1482,7 @@ export default function HomePage() {
                   className={`hidden min-[560px]:inline ${keysSet ? 'text-[var(--verified)]' : 'text-[var(--warning)]'}`}
                 >
                   {' '}
-                  · {keysSet ? 'set' : 'not set'}
+                  · {ownKeySet ? 'your key' : hasLlmKey ? 'ready' : 'not set'}
                 </span>
               </span>
             </button>
@@ -1365,7 +1491,7 @@ export default function HomePage() {
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-pressed={theme === 'dark'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] active:bg-[var(--surface-subtle)]"
+              className="header-btn shrink-0 !px-0 w-9 justify-center"
             >
               <span key={theme} className="theme-flip">
                 {theme === 'dark' ? (
@@ -1379,7 +1505,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleNewThread}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-2.5 font-mono text-[11.5px] font-medium tracking-[0.04em] whitespace-nowrap uppercase transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)]"
+                className="header-btn shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden min-[560px]:inline">New thread</span>
@@ -1399,6 +1525,15 @@ export default function HomePage() {
         byoTavilyKey={byoTavilyKey || null}
         onSaveTavilyKey={handleSaveTavilyKey}
         onRemoveTavilyKey={handleRemoveTavilyKey}
+      />
+
+      <MemoryPanel
+        open={memoryOpen}
+        threads={threads}
+        activeThreadId={activeThreadId}
+        onClose={() => setMemoryOpen(false)}
+        onDeleteLine={handleDeleteMemoryLine}
+        onOpenThread={handleOpenThread}
       />
 
       {!activeThread ? (
@@ -1437,7 +1572,7 @@ export default function HomePage() {
                         setAgentNotice(threads.length === 0
                           ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'
                           : `I have ${threads.length} past ${threads.length === 1 ? 'conversation' : 'conversations'} saved in this browser, listed below. Open one and I pick up where we left off.`);
-                        document.getElementById('recent-threads')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        setMemoryOpen(true);
                       } },
                   ].map((chip) => (
                     <button key={chip.label} type="button" onClick={chip.action} className="command-chip inline-flex min-h-[44px] items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]">
@@ -1563,7 +1698,7 @@ export default function HomePage() {
                         : selectedKeySource === 'yours'
                           ? 'YOUR KEY · SET'
                           : selectedKeySource === 'server'
-                            ? 'SERVER KEY · SET'
+                            ? 'DEFAULT GROQ · READY'
                             : 'NOT SET'}
                     </dd>
                   </div>
