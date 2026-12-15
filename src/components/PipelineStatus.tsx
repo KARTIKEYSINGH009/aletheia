@@ -28,12 +28,12 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
     return () => clearInterval(timer);
   }, [running]);
 
-  const wrap = turn.kind === 'paste' ? 'mb-5' : 'mx-auto mb-5 max-w-[880px]';
+  const wrap = 'mb-5';
 
   if (turn.status === 'completed') {
     if (!turn.unsourcedWarning) return null;
     return (
-      <div className={`${wrap} rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-5 py-4 text-[14px] leading-relaxed text-[var(--text)]`}>
+      <div className={`${wrap} border-l-2 border-[var(--warning)] py-1 pl-4 text-[14px] leading-relaxed text-[var(--text)]`}>
         No fetched sources were found. On hosted deployments DuckDuckGo is
         often blocked. Add a free Tavily search key for reliable sources.{' '}
         {onOpenKeySettings && (
@@ -65,12 +65,10 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
   return (
     <div
       aria-live="polite"
-      className={`${wrap} rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5 shadow-[var(--shadow-soft)] sm:px-6`}
+      className={wrap}
     >
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-[13px] font-bold tracking-[0.08em] text-[var(--text-muted)] uppercase">
-          Working
-        </p>
+        <p className="text-[13px] font-medium text-[var(--text-muted)]">Working</p>
         <p className="text-[13px] text-[var(--text-muted)] tabular-nums">{elapsedSec}s</p>
       </div>
       <ol aria-label="Progress" className="mt-3 space-y-2.5">

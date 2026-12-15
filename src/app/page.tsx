@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, Plus, Search, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, Search, ShieldCheck, SlidersHorizontal, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -296,17 +296,17 @@ function ModeSwitch({
   setInputMode: (mode: TurnKind) => void;
 }) {
   const options = [
-    { mode: 'ask' as TurnKind, title: 'Ask a question', desc: 'Ask, and I will sniff out the proof', Icon: MessageCircleQuestion },
-    { mode: 'paste' as TurnKind, title: 'Paste and check', desc: 'Any text in, diff marks out', Icon: ClipboardPaste },
+    { mode: 'ask' as TurnKind, title: 'Ask' },
+    { mode: 'paste' as TurnKind, title: 'Paste and check' },
   ];
   return (
-    <div className="mode-switch relative grid grid-cols-2 gap-1 rounded-[20px] border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-1" role="group" aria-label="Mode">
+    <div className="mode-switch relative inline-grid grid-cols-2 gap-1 rounded-full p-1" role="group" aria-label="Mode">
       <span
         aria-hidden="true"
-        className="mode-thumb absolute top-1 bottom-1 left-1 rounded-[16px] bg-[var(--surface)] shadow-[0_2px_10px_rgb(90_45_10/0.16)] ring-1 ring-[var(--border-strong)]"
+        className="mode-thumb absolute top-1 bottom-1 left-1 rounded-full"
         style={{ width: 'calc(50% - 6px)', transform: inputMode === 'paste' ? 'translateX(calc(100% + 4px))' : 'translateX(0)' }}
       />
-      {options.map(({ mode, title, desc, Icon }) => {
+      {options.map(({ mode, title }) => {
         const active = inputMode === mode;
         return (
           <button
@@ -314,17 +314,11 @@ function ModeSwitch({
             type="button"
             aria-pressed={active}
             onClick={() => setInputMode(mode)}
-            className={`relative z-[1] flex min-h-[54px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-4 ${
-              active ? 'text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            className={`relative z-[1] min-h-[36px] rounded-full px-4 text-[13.5px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+              active ? 'font-semibold text-[var(--text)]' : 'font-medium text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${active ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[var(--border)]'}`}>
-              <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[14.5px] font-semibold tracking-[-0.01em]">{title}</span>
-              <span className="mt-0.5 hidden text-[11.5px] leading-snug text-[var(--text-muted)] min-[560px]:block">{desc}</span>
-            </span>
+            {title}
           </button>
         );
       })}
@@ -368,71 +362,6 @@ function memoryLines(thread: Thread): MemoryLine[] {
     });
   }
   return lines;
-}
-
-/**
- * Bottom memory bar: what Aletheia carries in this thread, as tokens.
- * The delete control is always visible; nothing depends on hover.
- * Deleted lines are excluded from the history sent with the next question.
- */
-function MemoryBar({
-  thread,
-  onDeleteLine,
-}: {
-  thread: Thread;
-  onDeleteLine: (lineId: string) => void;
-}) {
-  const deleted = new Set(thread.deletedMemoryIds ?? []);
-  const lines = memoryLines(thread).filter((line) => !deleted.has(line.id));
-  const [collapsing, setCollapsing] = useState<string | null>(null);
-  return (
-    <section
-      id="memory-bar"
-      aria-label="Memory carried in this thread"
-      className="border-b border-[var(--border)] px-4 py-2 md:px-6"
-    >
-      <div className="flex items-start gap-3">
-        <p className="shrink-0 pt-1.5">
-          <span className="sec-code text-[var(--accent)]">MEM</span>{' '}
-          <span className="micro-label text-[var(--text-faint)]">What I am carrying · {lines.length}</span>
-        </p>
-        {lines.length === 0 ? (
-          <p className="pt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
-            Nothing carried yet. After I answer, what you asked and what I
-            concluded appear here. Delete a line and I drop it.
-          </p>
-        ) : (
-          <ul className="flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto md:max-h-[76px] md:flex-wrap md:overflow-y-auto">
-            {lines.map((line) => (
-              <li
-                key={line.id}
-                className={`inline-flex max-w-full shrink-0 items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] py-1 pr-1 pl-2 ${collapsing === line.id ? 'token-collapsing' : ''}`}
-                title={`${line.label}: ${line.text}`}
-              >
-                <span className="micro-label shrink-0 text-[var(--accent)]">
-                  {line.label === 'Answer carried' ? 'Ans' : line.label === 'You pasted' ? 'Paste' : 'Ask'}
-                </span>
-                <span className="max-w-[220px] truncate text-[12px] text-[var(--text-soft)]">
-                  {line.text}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCollapsing(line.id);
-                    window.setTimeout(() => onDeleteLine(line.id), 180);
-                  }}
-                  aria-label={`Delete memory: ${line.label}: ${line.text}`}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center border md:h-6 md:w-6 border-[var(--border)] text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] active:bg-[var(--danger-subtle)]"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
 }
 
 /**
@@ -690,7 +619,16 @@ export default function HomePage() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [models, setModels] = useState<ModelOption[]>(FALLBACK_MODELS);
   const [hasLlmKey, setHasLlmKey] = useState<boolean | null>(null);
-  const [selectedModel, setSelectedModel] = useState<string>('extractive:live');
+  /*
+    Start on the server default, not extractive: until /api/models
+    answers, availability is unknown and the UI must not claim
+    "Extractive · keyless" (the live free stack would contradict it).
+    The fetch below replaces this with the saved choice or the
+    server's real defaultModel; a submit before then sends free:auto
+    and the server falls back to extractive itself when keyless.
+  */
+  const [selectedModel, setSelectedModel] = useState<string>('free:auto');
+  const [modelsKnown, setModelsKnown] = useState<boolean>(false);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
@@ -761,6 +699,25 @@ export default function HomePage() {
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [agentNotice, setAgentNotice] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [controlsOpen, setControlsOpen] = useState(false);
+  /* Right panel: desktop column, collapsible and remembered; on
+     mobile it is a bottom sheet, closed until asked for. */
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<'overview' | 'proof' | 'tools'>('overview');
+  useEffect(() => {
+    try { setPanelOpen(localStorage.getItem('aletheia.panel.v1') !== 'closed'); } catch { /* ignore */ }
+  }, []);
+  const togglePanel = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setMobilePanelOpen((v) => !v);
+      return;
+    }
+    setPanelOpen((v) => {
+      try { localStorage.setItem('aletheia.panel.v1', v ? 'closed' : 'open'); } catch { /* ignore */ }
+      return !v;
+    });
+  };
   const [hour, setHour] = useState<number>(12);
   const spokenTurnRef = useRef<string | null>(null);
   useEffect(() => {
@@ -783,6 +740,8 @@ export default function HomePage() {
         setActiveOverlay((prev) => (prev === 'shortcuts' ? null : 'shortcuts'));
       } else if (e.key === 'Escape') {
         setActiveOverlay((prev) => (prev === 'shortcuts' || prev === 'search' ? null : prev));
+        setControlsOpen(false);
+        setMobilePanelOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -833,6 +792,7 @@ export default function HomePage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ModelsConfigResponse | null) => {
         if (!data || !Array.isArray(data.models)) return;
+        setModelsKnown(true);
         setModels(data.models);
         const anyKey = data.hasGroqKey || data.hasGeminiKey || data.hasOpenRouterKey || data.hasCloudflareKey || data.hasZaiKey || data.hasAnthropicKey || data.hasLlamaKey;
         setHasFreeStack(Boolean(data.freeProviders?.length));
@@ -909,18 +869,19 @@ export default function HomePage() {
             : false;
         return { ...m, available: m.available || byoAvailable };
       }),
-    [models, byoKeys]
+    [models, byoKeys, cloudflareAccountId]
   );
 
   /** Where the key for the currently selected model comes from. */
-  const selectedKeySource: 'yours' | 'server' | 'none' = useMemo(() => {
+  const selectedKeySource: 'yours' | 'server' | 'none' | 'checking' = useMemo(() => {
+    if (!modelsKnown) return 'checking';
     const provider = providerOfModel(selectedModel);
     if (provider === 'extractive' || provider === null) return 'none';
     if (provider === 'free') return models.find((m) => m.id === selectedModel)?.available ? 'server' : 'none';
     if (byoKeys[provider] && (provider !== 'cloudflare' || cloudflareAccountId)) return 'yours';
     const opt = models.find((m) => m.id === selectedModel);
     return opt?.available ? 'server' : 'none';
-  }, [selectedModel, byoKeys, models, cloudflareAccountId]);
+  }, [selectedModel, byoKeys, models, cloudflareAccountId, modelsKnown]);
 
   /**
    * Why the Ask button is disabled, if it is. The button is disabled only
@@ -1354,6 +1315,8 @@ export default function HomePage() {
     stopActiveStream();
     setMainView('ask');
     setActiveThreadId(threadId);
+    // Open at the first turn, not wherever the previous view was scrolled.
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }));
   };
 
   const handleDeleteThread = (threadId: string, e: React.MouseEvent) => {
@@ -1531,6 +1494,23 @@ export default function HomePage() {
     { plain: 'Paste', Icon: ClipboardPaste, action: () => { focusAskBox('paste'); setMobileSidebarOpen(false); } },
     { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
   ];
+  const statusText = listening
+    ? 'Listening'
+    : speaking
+      ? 'Speaking'
+      : systemState === 'IDLE'
+        ? 'Ready'
+        : systemState === 'SEARCHING'
+          ? 'Searching sources'
+          : systemState === 'DEEP PASS'
+            ? 'Digging deeper'
+            : systemState === 'FAULT'
+              ? 'That run broke'
+              : 'Checking claims';
+  const panelCounts = lastTurn && lastTurn.status === 'completed' ? verdictCounts(lastTurn) : null;
+  const panelMemory = activeThread
+    ? memoryLines(activeThread).filter((l) => !(activeThread.deletedMemoryIds ?? []).includes(l.id))
+    : [];
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text)]">
@@ -1658,20 +1638,47 @@ export default function HomePage() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}>
       <header className="header-bar sticky top-0 z-30 shrink-0">
-        <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 md:px-6">
-          <span className="inline-flex shrink-0 items-center gap-1.5" aria-live="polite">
-            <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
-            <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">{listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}</span>
-          </span>
-          {/* Search depth, filters and model live on the header line;
-              on small screens they wrap to a compact row below status. */}
-          <div className="header-controls order-3 flex basis-full flex-wrap items-center gap-2 lg:order-none lg:ml-auto lg:basis-auto">
-            <UtilityControls depth={depth} setDepth={confirmDepth} filters={filters} setFilters={confirmFilters} />
-            <span aria-hidden="true" className="header-divider hidden xl:block" />
-            <div className="header-model min-w-0">
-              <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
-            </div>
+        <div className="relative mx-auto flex h-[52px] w-full max-w-[1100px] items-center gap-3 px-4 md:px-6">
+          {/* Status lives once, under the fox in the right panel.
+              The header keeps only Controls and the panel toggle. */}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              aria-haspopup="true"
+              aria-expanded={controlsOpen}
+              aria-label="Search and model controls"
+              title="Depth, source filters and model"
+              onClick={() => setControlsOpen((v) => !v)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full px-3 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              Controls
+            </button>
+            <button
+              type="button"
+              aria-controls="aletheia-right-panel"
+              aria-expanded={panelOpen || mobilePanelOpen}
+              aria-label="Toggle Aletheia panel"
+              title="Aletheia panel"
+              onClick={togglePanel}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <PanelRight className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
           </div>
+          {controlsOpen && (
+            <div className="controls-popover" role="group" aria-label="Search and model controls">
+              <p className="text-[12px] font-semibold tracking-[0.04em] text-[var(--text-faint)] uppercase">Depth</p>
+              <div className="mt-2">
+                <UtilityControls depth={depth} setDepth={confirmDepth} filters={filters} setFilters={confirmFilters} />
+              </div>
+              <p className="mt-4 text-[12px] font-semibold tracking-[0.04em] text-[var(--text-faint)] uppercase">Model</p>
+              <div className="header-model mt-2 min-w-0">
+                <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} availabilityKnown={modelsKnown} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
+              </div>
+              <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Checked suits most questions. Official only and Past year limit which sources count.</p>
+            </div>
+          )}
         </div>
       </header>
 
@@ -1874,20 +1881,22 @@ export default function HomePage() {
                     <dt className="micro-label text-[var(--text-faint)]">Model key</dt>
                     <dd
                       className={
-                        selectedModel === 'extractive:live'
+                        !modelsKnown || selectedModel === 'extractive:live'
                           ? 'text-[var(--text-muted)]'
                           : selectedKeySource === 'none'
                             ? 'text-[var(--warning)]'
                             : 'text-[var(--verified)]'
                       }
                     >
-                      {selectedModel === 'extractive:live'
-                        ? 'EXTRACTIVE · NO KEY'
-                        : selectedKeySource === 'yours'
-                          ? 'YOUR KEY · SET'
-                          : selectedKeySource === 'server'
-                            ? 'DEFAULT GROQ · READY'
-                            : 'NOT SET'}
+                      {!modelsKnown
+                        ? 'CHECKING'
+                        : selectedModel === 'extractive:live'
+                          ? 'EXTRACTIVE · NO KEY'
+                          : selectedKeySource === 'yours'
+                            ? 'YOUR KEY · SET'
+                            : selectedKeySource === 'server'
+                              ? 'SERVER KEY · READY'
+                              : 'NOT SET'}
                     </dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-3">
@@ -2039,28 +2048,30 @@ export default function HomePage() {
           </section>
         </main>
       ) : !activeThread ? (
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
+        <main className="mx-auto w-full max-w-[800px] flex-1 px-4 pt-10 pb-10 md:px-6 md:pt-16">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
           {/* Ask section only. Proof is a separate sidebar section. */}
-          <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
-                        <div className="grid gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-6">
-              <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
-                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="den-fox shrink-0">
-                  <AletheiaAvatar state={avatarState} size={168} />
-                </button>
-                <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
-              </div>
+          <section aria-label="Talk to Aletheia" className="boot" style={{ ['--d' as string]: '0ms' }}>
+                        <div>
+              {/* No avatar in the chat column: her one fox lives in the
+                  right panel circle (bottom sheet on mobile). */}
               <div className="min-w-0">
-                <p className="micro-label text-[var(--text-faint)]">{greetingForHour(hour)}</p>
-                <h1 className="display-type mt-1 text-[34px] leading-[1.05] font-semibold tracking-[-0.02em] min-[560px]:text-[46px]">
+                <p className="text-[13px] text-[var(--text-muted)]">{greetingForHour(hour)}</p>
+                <h1 className="mt-1 text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] min-[560px]:text-[36px]">
                   One claim widens its source. Spot it.
                 </h1>
-                <div className="speech-bubble agent-line-in relative mt-3 w-fit border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3" aria-live="polite">
-                  <p className="text-[15px] leading-relaxed text-[var(--text)]">
+                <div className="agent-line-in mt-3 max-w-[62ch]" aria-live="polite">
+                  <p className="text-[15.5px] leading-relaxed text-[var(--text-muted)]">
                     {agentNotice ?? 'I prove every step from live sources, and say so when I cannot. Try the sample, then hand me a real claim.'}
                   </p>
                 </div>
-                <SpotTheBreach onTryOwn={() => focusAskBox('paste')} />
+                <details className="group mt-5">
+                  <summary className="inline-flex min-h-[40px] cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)] [&::-webkit-details-marker]:hidden">
+                    Try a sample: spot the breach
+                    <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <SpotTheBreach onTryOwn={() => focusAskBox('paste')} />
+                </details>
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
                   {[
                     { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
@@ -2071,7 +2082,7 @@ export default function HomePage() {
                         setMemoryOpen(true);
                       } },
                   ].map((chip) => (
-                    <button key={chip.label} type="button" onClick={chip.action} className="command-chip inline-flex min-h-[44px] items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:bg-[var(--surface-subtle)]">
+                    <button key={chip.label} type="button" onClick={chip.action} className="inline-flex min-h-[40px] items-center gap-2 rounded-full px-3 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]">
                       <chip.icon className="h-4 w-4" aria-hidden="true" />
                       {chip.label}
                     </button>
@@ -2089,14 +2100,14 @@ export default function HomePage() {
                       onOpenKeySettings={() => setSettingsOpen(true)}
                       disabledReason={askDisabledReason}
                       fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
-                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask her'}
-                      rows={inputMode === 'paste' ? 7 : 3}
+                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask'}
+                      rows={inputMode === 'paste' ? 6 : 2}
                       submitOnEnter={inputMode === 'ask'}
                       voiceOn={voiceOn}
                       onToggleVoice={toggleVoice}
                       onListeningChange={setListening}
                       onVoiceNote={setAgentNotice}
-                      placeholder={inputMode === 'paste' ? 'Paste any text here. A ChatGPT answer, an email, a news claim. I will check each factual claim and mark it in place.' : 'Talk to Aletheia. Ask anything factual...'}
+                      placeholder={inputMode === 'paste' ? 'Paste any text. I will check each factual claim.' : 'Ask anything factual...'}
                     />
                   </div>
                   {inputMode === 'paste' && (
@@ -2111,21 +2122,21 @@ export default function HomePage() {
           </section>
 
           {threads.length > 0 && (
-            <section id="recent-threads" className="mt-6" aria-label="Past conversations">
+            <section id="recent-threads" className="mt-12" aria-label="Past conversations">
               <div className="mb-1 flex items-center justify-between">
-                <h2 className="micro-label text-[var(--text-muted)]">Past conversations with Aletheia</h2>
+                <h2 className="text-[13px] font-semibold text-[var(--text-muted)]">Past conversations</h2>
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                   {threads.length} saved locally
                 </span>
               </div>
-              <div className="border border-[var(--border)] bg-[var(--surface)]">
+              <div className="mt-1 divide-y divide-[var(--border)]">
                 {threads.slice(0, 5).map((thread) => {
                   const lastTurn = thread.turns[thread.turns.length - 1];
                   const srcCount = lastTurn?.sources.length ?? 0;
                   return (
                     <div
                       key={thread.id}
-                      className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-2.5 last:border-b-0"
+                      className="flex items-center justify-between gap-3 py-3"
                     >
                       <button
                         type="button"
@@ -2155,7 +2166,7 @@ export default function HomePage() {
                         type="button"
                         onClick={(e) => handleDeleteThread(thread.id, e)}
                         aria-label={`Delete thread ${thread.title}`}
-                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 border border-[var(--border)] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] active:bg-[var(--danger-subtle)]"
+                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-[var(--text-faint)] transition-colors hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Delete
@@ -2169,22 +2180,21 @@ export default function HomePage() {
         </main>
       ) : (
         <div className="flex flex-1 flex-col">
-          <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
-            <div className="space-y-8">
+          <main className="mx-auto w-full max-w-[800px] flex-1 px-4 pt-8 pb-10 md:px-6">
+            <div className="space-y-12">
               {activeThread.turns.map((turn, idx) => {
                 const isLastTurn = idx === activeThread.turns.length - 1;
                 return (
                   <article
                     key={turn.id}
                     className={
-                      idx > 0 ? 'border-t border-[var(--border-strong)] pt-8' : undefined
+                      idx > 0 ? 'pt-2' : undefined
                     }
                   >
                     {/* Conversation first: you said, she answered. Proof below. */}
-                    <div className={`mb-5 space-y-4 ${turn.kind === 'paste' ? '' : 'mx-auto max-w-[880px]'}`}>
+                    <div className="mb-5 space-y-6">
                       <div className="flex justify-end">
-                        <div className="chat-bubble max-w-[min(640px,92%)] border border-[var(--border-strong)] bg-[var(--accent-subtle)] px-4 py-3">
-                          <p className="micro-label mb-1 text-[var(--accent)]">You</p>
+                        <div className="user-bubble max-w-[min(560px,88%)] px-4 py-3">
                           <p className="text-[15.5px] leading-relaxed text-[var(--text)]">
                             {turn.kind === 'paste'
                               ? `Here, check this document for me. (${turn.query.length.toLocaleString()} characters)`
@@ -2195,27 +2205,11 @@ export default function HomePage() {
                           )}
                         </div>
                       </div>
-                      <div className="flex items-start gap-3">
-                        <span className="shrink-0 pt-0.5">
-                          <AletheiaAvatar
-                            state={
-                              isLastTurn
-                                ? avatarState
-                                : turn.status === 'error'
-                                  ? 'error'
-                                  : verdictCounts(turn).premise
-                                    ? 'premise'
-                                    : verdictCounts(turn).notFound > 0
-                                      ? 'notfound'
-                                      : verdictCounts(turn).weak > 0
-                                        ? 'weak'
-                                        : 'verified'
-                            }
-                            size={64}
-                          />
-                        </span>
-                        <div className="chat-bubble agent-line-in w-fit min-w-0 max-w-[min(760px,100%)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3" aria-live={isLastTurn ? 'polite' : undefined}>
-                          <p className="micro-label mb-1 text-[var(--accent)]">Aletheia</p>
+                      {/* No avatar in chat: her words align with the
+                          premise, answer and proof below. The full fox
+                          lives in the right panel. */}
+                      <div>
+                        <div className="agent-plain agent-line-in min-w-0" aria-live={isLastTurn ? 'polite' : undefined}>
                           <p className="text-[16px] leading-relaxed text-[var(--text)]">
                             {agentLineForTurn(
                               turn,
@@ -2231,7 +2225,7 @@ export default function HomePage() {
                                   type="button"
                                   disabled={isStreaming}
                                   onClick={() => submitQuestion(turn.query, { kind: turn.kind ?? 'ask', depthOverride: 'deep' })}
-                                  className="command-chip inline-flex min-h-[40px] items-center border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-[13px] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                                  className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
                                 >
                                   Yes, dig deeper
                                 </button>
@@ -2239,7 +2233,7 @@ export default function HomePage() {
                               <button
                                 type="button"
                                 onClick={() => speakLine(spokenLineForTurn(turn))}
-                                className="command-chip inline-flex min-h-[40px] items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
                               >
                                 <Volume2 className="h-4 w-4" aria-hidden="true" />
                                 Hear it
@@ -2277,53 +2271,231 @@ export default function HomePage() {
             </div>
           </main>
 
-          {/* Bottom stack: memory token bar, mode switch, ask box.
-              On phones it sits above the All / Unverified thumb bar. */}
-          <div
-            className="sticky bottom-0 z-20 border-t border-[var(--border-strong)] bg-[var(--bg-canvas)]"
-          >
-            <div className="mx-auto w-full max-w-[1360px] border-x border-[var(--border)]">
-              <MemoryBar
-                thread={activeThread}
-                onDeleteLine={(lineId) =>
-                  handleDeleteMemoryLine(activeThread.id, lineId)
-                }
-              />
-              <div className="px-4 py-3 md:px-6">
-                <div className="grid gap-3 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document.' : 'Ask mode. What next?'); }} />
-                  <AskBox
-                    variant="followup"
-                    selectedModel={selectedModel}
-                    isStreaming={isStreaming}
-                    onSubmit={(q) => submitQuestion(q)}
-                    onStop={stopActiveStream}
-                    keySource={selectedKeySource}
-                    onOpenKeySettings={() => setSettingsOpen(true)}
-                    disabledReason={askDisabledReason}
-                    fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
-                    submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
-                    voiceOn={voiceOn}
-                    onToggleVoice={toggleVoice}
-                    onListeningChange={setListening}
-                    onVoiceNote={setAgentNotice}
-                    rows={inputMode === 'paste' ? 5 : 1}
-                    submitOnEnter={inputMode === 'ask'}
-                    placeholder={
-                      inputMode === 'paste'
-                        ? 'Paste text, I will check it claim by claim...'
-                        : 'Talk to Aletheia. What next?'
-                    }
-                  />
-                </div>
+          <div className="sticky bottom-0 z-20 bg-[var(--bg-canvas)]">
+            <div className="mx-auto w-full max-w-[800px] px-4 pt-2 pb-4 md:px-6">
+              <div className="mb-1.5 flex items-center">
+                <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document.' : 'Ask mode. What next?'); }} />
               </div>
+              <AskBox
+                variant="followup"
+                selectedModel={selectedModel}
+                isStreaming={isStreaming}
+                onSubmit={(q) => submitQuestion(q)}
+                onStop={stopActiveStream}
+                keySource={selectedKeySource}
+                onOpenKeySettings={() => setSettingsOpen(true)}
+                disabledReason={askDisabledReason}
+                fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
+                submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
+                voiceOn={voiceOn}
+                onToggleVoice={toggleVoice}
+                onListeningChange={setListening}
+                onVoiceNote={setAgentNotice}
+                rows={inputMode === 'paste' ? 5 : 1}
+                submitOnEnter={inputMode === 'ask'}
+                placeholder={inputMode === 'paste' ? 'Paste text, I will check it claim by claim...' : 'Ask a follow-up...'}
+              />
             </div>
           </div>
         </div>
       )}
 
-      <Footer hasSharedGroqKey={hasSharedGroqKey} hasFreeStack={hasFreeStack} ownKeySet={ownKeySet} />
+      <Footer />
       </div>
+
+      {/* Right panel: her portrait, live status, and the quiet sections.
+          Desktop column, collapsible; mobile bottom sheet. */}
+      <button
+        type="button"
+        aria-label="Close Aletheia panel"
+        aria-hidden={!mobilePanelOpen}
+        tabIndex={mobilePanelOpen ? 0 : -1}
+        onClick={() => setMobilePanelOpen(false)}
+        className={`right-panel-scrim fixed inset-0 z-[55] bg-[var(--overlay)] lg:hidden ${mobilePanelOpen ? 'right-panel-scrim-open' : ''}`}
+      />
+      <aside
+        id="aletheia-right-panel"
+        aria-label="Aletheia panel"
+        data-open={panelOpen}
+        data-mobile-open={mobilePanelOpen}
+        className={`right-panel ${panelOpen ? 'right-panel-open' : 'right-panel-closed'} ${mobilePanelOpen ? 'right-panel-mobile-open' : ''}`}
+      >
+        <div className="right-panel-inner">
+          <div className="flex items-center justify-end px-4 pt-3">
+            {/* No panel title: her name sits under the fox below, and
+                the wordmark is in the left sidebar. Close only. */}
+            <button
+              type="button"
+              onClick={() => { if (window.matchMedia('(max-width: 1023px)').matches) setMobilePanelOpen(false); else togglePanel(); }}
+              aria-label="Close Aletheia panel"
+              title="Close panel"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
+            {/* Full-body exact fox inside one warm circle, never face-cropped. */}
+            <div className="panel-fox-circle">
+              <AletheiaAvatar state={avatarState} size={136} />
+            </div>
+            <h2 className="mt-3 text-[22px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] text-[var(--text-muted)]" aria-live="polite">
+              <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
+              {statusText}
+            </p>
+            <p className="mt-1 text-[13px] text-[var(--text-faint)]">Clever, calm, honest.</p>
+          </div>
+
+          <div className="px-4">
+            <div role="tablist" aria-label="Panel sections" className="flex rounded-full bg-[var(--surface-subtle)] p-1">
+              {([
+                ['overview', 'Overview'],
+                ['proof', 'Proof'],
+                ['tools', 'Tools'],
+              ] as const).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={panelTab === tab}
+                  onClick={() => setPanelTab(tab)}
+                  className={`min-h-[36px] flex-1 rounded-full px-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${panelTab === tab ? 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-soft)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="right-panel-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-6">
+            {panelTab === 'overview' && (
+              <>
+                {/* Recent trails live once, in the left sidebar.
+                    Overview keeps the memory summary only. */}
+                <section aria-label="Memory">
+                  <h3 className="panel-section-title">Memory</h3>
+                  {panelMemory.length === 0 ? (
+                    <p className="panel-empty">Nothing carried yet in this conversation.</p>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                        Carrying {panelMemory.length} {panelMemory.length === 1 ? 'line' : 'lines'} from this conversation.
+                      </p>
+                      <ul className="mt-2 flex flex-col gap-2">
+                        {panelMemory.slice(-3).map((line) => (
+                          <li key={line.id} className="text-[13px] leading-relaxed text-[var(--text-soft)]">
+                            <span className="font-semibold text-[var(--text-muted)]">{line.label}: </span>
+                            <span className="line-clamp-2">{line.text}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <button type="button" onClick={() => { openMemory(); setMobilePanelOpen(false); }} className="panel-link">
+                    Open memory
+                  </button>
+                </section>
+              </>
+            )}
+
+            {panelTab === 'proof' && (
+              <>
+                <section aria-label="Proof summary">
+                  <h3 className="panel-section-title">Proof summary</h3>
+                  {!panelCounts ? (
+                    <p className="panel-empty">No checked answer yet. Ask a question and the verdict lands here.</p>
+                  ) : (
+                    <>
+                      {panelCounts.premise && (
+                        <p className="mt-2 text-[13.5px] leading-relaxed font-medium text-[var(--accent)]">
+                          False premise caught and corrected first.
+                        </p>
+                      )}
+                      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                        <div className="rounded-2xl bg-[var(--surface-subtle)] px-2 py-3">
+                          <dt className="text-[11.5px] font-semibold text-[var(--text-muted)]">Verified</dt>
+                          <dd className="mt-0.5 text-[20px] leading-none font-semibold text-[var(--verified)]">{panelCounts.verified}</dd>
+                        </div>
+                        <div className="rounded-2xl bg-[var(--surface-subtle)] px-2 py-3">
+                          <dt className="text-[11.5px] font-semibold text-[var(--text-muted)]">Weak</dt>
+                          <dd className="mt-0.5 text-[20px] leading-none font-semibold text-[var(--warning)]">{panelCounts.weak}</dd>
+                        </div>
+                        <div className="rounded-2xl bg-[var(--surface-subtle)] px-2 py-3">
+                          <dt className="text-[11.5px] font-semibold text-[var(--text-muted)]">Not found</dt>
+                          <dd className="mt-0.5 text-[20px] leading-none font-semibold text-[var(--danger)]">{panelCounts.notFound}</dd>
+                        </div>
+                      </dl>
+                      <p className="mt-2 text-[12.5px] text-[var(--text-faint)]">of {panelCounts.total} claims checked in the last answer</p>
+                    </>
+                  )}
+                  <button type="button" onClick={() => { openProof(); setMobilePanelOpen(false); }} className="panel-link">
+                    How I prove it
+                  </button>
+                </section>
+
+                <section aria-label="Sources" className="mt-7">
+                  <h3 className="panel-section-title">Sources</h3>
+                  {!lastTurn || lastTurn.sources.length === 0 ? (
+                    <p className="panel-empty">No sources fetched yet.</p>
+                  ) : (
+                    <ul className="mt-1 flex flex-col">
+                      {lastTurn.sources.map((source) => (
+                        <li key={source.index}>
+                          <a
+                            href={source.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={source.title || source.domain}
+                            className="panel-row"
+                          >
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[11px] font-semibold text-[var(--text-muted)]">{source.index}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-left">{source.title || source.domain}</span>
+                              <span className="block truncate text-left text-[12px] text-[var(--text-faint)]">
+                                {source.domain}{source.kind ? ` · ${source.kind}` : ''}
+                              </span>
+                            </span>
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )}
+
+            {panelTab === 'tools' && (
+              <section aria-label="Tools">
+                <h3 className="panel-section-title">Tools</h3>
+                <ul className="mt-1 flex flex-col">
+                  {[
+                    { label: 'Export trail', hint: activeThread ? 'Markdown, downloaded and copied' : 'Ask something first', Icon: Download, run: () => { void handleExportTrail(); setMobilePanelOpen(false); } },
+                    { label: 'Search trails', hint: 'Ctrl K', Icon: Search, run: () => { setSearchQuery(''); setActiveOverlay('search'); setMobilePanelOpen(false); } },
+                    { label: 'Memory', hint: 'What I am carrying', Icon: Brain, run: () => { openMemory(); setMobilePanelOpen(false); } },
+                    { label: 'Keys', hint: hasFreeStack ? 'Free stack ready, yours optional' : 'Add your own free key', Icon: KeyRound, run: () => { setSettingsOpen(true); setMobilePanelOpen(false); } },
+                    { label: 'How it works', hint: 'The proof, explained', Icon: CircleHelp, run: () => { openProof(); setMobilePanelOpen(false); } },
+                    { label: 'Shortcuts', hint: '?', Icon: Keyboard, run: () => { setActiveOverlay('shortcuts'); setMobilePanelOpen(false); } },
+                    { label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Theme', Icon: theme === 'dark' ? Sun : Moon, run: () => toggleTheme() },
+                  ].map(({ label, hint, Icon, run }) => (
+                    <li key={label}>
+                      <button type="button" onClick={run} className="panel-row">
+                        <Icon className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-left">{label}</span>
+                          <span className="block truncate text-left text-[12px] text-[var(--text-faint)]">{hint}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

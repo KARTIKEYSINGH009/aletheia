@@ -18,6 +18,7 @@ import { checkClaim, type ClaimCheck, type ClaimStatus } from '@/lib/check';
 import { getDomainLabel, isSafeHttpUrl } from '@/lib/citations';
 import { bestQuote, exactQuoteUrl } from '@/lib/quoteLink';
 import { classifySource } from '@/lib/sourceKind';
+import { dedupeDirectAgainstPremise } from '@/lib/dedupeText';
 import { MarkdownRenderer } from '@/lib/markdown';
 import type { FeedbackVote, SourceItem, Turn } from '@/lib/types';
 import { FollowUps } from './FollowUps';
@@ -162,7 +163,7 @@ function Evidence({
     .filter((s): s is SourceItem => Boolean(s));
 
   return (
-    <div className="answer-evidence mt-3 rounded-2xl bg-[var(--surface-subtle)] px-4 py-3.5 sm:px-5">
+    <div className="answer-evidence mt-3 border-l-2 border-[var(--border-strong)] pl-4">
       <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">{check.reason}</p>
       {cited.length === 0 ? (
         <div className="mt-2">
@@ -282,14 +283,14 @@ function ClaimRow({
     <li
       id={row.key}
       data-ledger-row="true"
-      className={`scroll-mt-28 px-4 py-4 sm:px-5 sm:py-5 ${
-        highlighted ? 'rounded-2xl bg-[var(--accent-subtle)]' : ''
+      className={`scroll-mt-28 px-1 py-4 ${
+        highlighted ? 'rounded-xl bg-[var(--accent-subtle)] px-3' : ''
       }`}
     >
       <div className="flex items-start gap-3 sm:gap-4">
         <span
           aria-hidden="true"
-          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--text-muted)] tabular-nums"
+          className="mt-0.5 w-6 shrink-0 text-[13px] font-medium text-[var(--text-faint)] tabular-nums"
         >
           {row.indexLabel.replace(/^0/, '')}
         </span>
@@ -370,31 +371,25 @@ function countVerdicts(checks: ClaimCheck[]): VerdictCounts {
 /** The one verdict summary. Simple chips, zero counts left out. */
 function VerdictChips({ counts }: { counts: VerdictCounts }) {
   if (counts.total === 0) return null;
-  const allChips: Array<{ n: number; label: string; status: ClaimStatus }> = [
+  const parts = [
     { n: counts.verified, label: 'verified', status: 'verified' },
     { n: counts.weak, label: 'weak', status: 'weak' },
     { n: counts.scopeBreach, label: 'scope breach', status: 'scope-breach' },
     { n: counts.failed, label: 'check failed', status: 'contradicted' },
     { n: counts.notFound, label: 'not found', status: 'not-found' },
-  ];
-  const chips = allChips.filter((c) => c.n > 0);
+  ] as Array<{ n: number; label: string; status: ClaimStatus }>;
+  const shown = parts.filter((c) => c.n > 0);
   return (
-    <p className="flex flex-wrap items-center gap-2" aria-label="Verdict summary">
-      {chips.map((chip) => (
-        <span
-          key={chip.label}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold"
-          style={{
-            color: statusColour(chip.status),
-            backgroundColor: `color-mix(in srgb, ${statusColour(chip.status)} 12%, transparent)`,
-          }}
-        >
-          {chip.n} {chip.label}
+    <p className="text-[13.5px] text-[var(--text-muted)]" aria-label="Verdict summary">
+      {shown.map((part, i) => (
+        <span key={part.label}>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          <span className="font-semibold" style={{ color: statusColour(part.status) }}>
+            {part.n} {part.label}
+          </span>
         </span>
       ))}
-      <span className="text-[13px] text-[var(--text-muted)]">
-        of {counts.total} {counts.total === 1 ? 'claim' : 'claims'} checked
-      </span>
+      <span> of {counts.total} {counts.total === 1 ? 'claim' : 'claims'} checked</span>
     </p>
   );
 }
@@ -408,7 +403,7 @@ function SectionHeading({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <h2 className="text-[13px] font-bold tracking-[0.08em] text-[var(--text-muted)] uppercase">
+      <h2 className="text-[13.5px] font-semibold text-[var(--text-muted)]">
         {title}
       </h2>
       {action}
@@ -597,7 +592,7 @@ function DiffDocument({
   return (
     <section
       aria-label="Your document with check marks"
-      className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5 shadow-[var(--shadow-soft)] sm:px-6"
+      className="min-w-0"
     >
       <SectionHeading title="Your document" />
       <div className="mt-3 text-[16px] leading-[1.85] whitespace-pre-wrap">
@@ -670,11 +665,21 @@ function SourcesList({
   sources: SourceItem[];
   usedIndices: number[];
 }) {
+  const [open, setOpen] = useState(false);
   if (sources.length === 0) return null;
   return (
-    <section aria-label="Sources" className="mt-10">
-      <SectionHeading title="Sources" />
-      <ol className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+    <section aria-label="Sources" className="mt-6">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="proof-toggle"
+      >
+        Sources · {sources.length}
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+      <ol className="mt-2 divide-y divide-[var(--border)]">
         {sources.map((source) => {
           const used = usedIndices.includes(source.index);
           const title = (
@@ -710,6 +715,7 @@ function SourcesList({
           );
         })}
       </ol>
+      )}
     </section>
   );
 }
@@ -727,6 +733,7 @@ export function AnswerView({
   const [copied, setCopied] = useState(false);
   const [filter, setFilter] = useState<'all' | 'attention'>('all');
   const [selectedPasteKey, setSelectedPasteKey] = useState<string | null>(null);
+  const [proofOpen, setProofOpen] = useState(false);
 
   const audit = useMemo(
     () => parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {}),
@@ -826,7 +833,7 @@ export function AnswerView({
     return (
       <div
         role="alert"
-        className="mx-auto max-w-[880px] rounded-3xl border border-[var(--danger-border)] bg-[var(--danger-subtle)] px-5 py-5 sm:px-6"
+        className="border-l-2 border-[var(--danger)] py-1 pl-4"
       >
         <div className="flex items-start gap-3">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
@@ -869,6 +876,14 @@ export function AnswerView({
       ? activeRows.filter((r) => r.check.status !== 'verified')
       : activeRows;
   const counts = countVerdicts(activeRows.map((r) => r.check));
+  /* One statement of the fact, one count. Direct-answer sentences that
+     only restate the premise correction are dropped (new facts stay),
+     and the verified count lives on the Proof pill alone; the plain
+     verdict line renders only when no Proof pill will. */
+  const directDisplay = dedupeDirectAgainstPremise(audit.premise, audit.direct);
+  const proofPillShown =
+    !isPaste && (stepRows.length > 0 || Boolean(audit.change && audit.changeCheck));
+  const showVerdictLine = !isPaste && counts.total > 0 && !proofPillShown;
 
   const selectPasteRow = (key: string) => {
     setSelectedPasteKey(key);
@@ -924,7 +939,7 @@ export function AnswerView({
   ].filter(Boolean) as string[];
 
   return (
-    <div className={isPaste ? undefined : 'mx-auto max-w-[880px]'}>
+    <div>
       {isWaitingForText ? null : isPaste ? (
         <div className="space-y-5">
           <VerdictChips counts={counts} />
@@ -946,9 +961,9 @@ export function AnswerView({
             </div>
             <section
               aria-label="Checked claims"
-              className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-2 py-4 shadow-[var(--shadow-soft)] sm:px-3"
+              className="min-w-0"
             >
-              <div className="px-3 sm:px-2">
+              <div>
                 <SectionHeading title="Checked claims" action={filterControl} />
               </div>
               <ol className="mt-2 divide-y divide-[var(--border)]">
@@ -977,7 +992,7 @@ export function AnswerView({
         <div>
           <section
             aria-label="Extractive answer"
-            className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5 shadow-[var(--shadow-soft)] sm:px-6 sm:py-6"
+            className="min-w-0"
           >
             <SectionHeading title="From live sources" />
             <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-[var(--text-soft)]">
@@ -1039,7 +1054,7 @@ export function AnswerView({
       ) : (
         <div>
           {insufficient && (
-            <div className="mb-5 rounded-3xl border border-[var(--danger-border)] bg-[var(--danger-subtle)] px-5 py-5 sm:px-6">
+            <div className="mb-6 border-l-2 border-[var(--danger)] py-1 pl-4">
               <p className="flex items-center gap-2 text-[15px] font-semibold text-[var(--danger)]">
                 <AlertTriangle className="h-4.5 w-4.5" aria-hidden="true" />
                 Not enough evidence
@@ -1064,13 +1079,13 @@ export function AnswerView({
           {audit.premise && (
             <section
               aria-label="Premise correction"
-              className="mb-5 rounded-3xl border border-[var(--danger-border)] bg-[var(--danger-subtle)] px-5 py-5 sm:px-6"
+              className="mb-6 border-l-2 border-[var(--danger)] py-1 pl-4"
             >
-              <p className="flex items-center gap-2 text-[13px] font-bold tracking-[0.08em] text-[var(--danger)] uppercase">
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--danger)]">
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                 Premise correction
               </p>
-              <div className="mt-2 max-w-[68ch] text-[16.5px] leading-[1.6] text-[var(--text)] [&_p]:my-0 [&_p]:text-[16.5px]">
+              <div className="mt-1.5 max-w-[68ch] text-[16px] leading-[1.65] text-[var(--text)] [&_p]:my-0 [&_p]:text-[16px]">
                 <MarkdownRenderer
                   markdown={audit.premise}
                   sources={[]}
@@ -1092,27 +1107,38 @@ export function AnswerView({
             </section>
           )}
 
-          {audit.direct && (
-            <section
-              aria-label="Answer"
-              className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-6 shadow-[var(--shadow-soft)] sm:px-7 sm:py-7"
-            >
-              <SectionHeading title="Answer" />
-              <p className="mt-3 max-w-[68ch] text-[19px] leading-[1.6] text-[var(--text)] sm:text-[20px]">
-                {renderDirectText(audit.direct)}
-              </p>
-              {counts.total > 0 && (
-                <div className="mt-5 border-t border-[var(--border)] pt-4">
+          {(directDisplay || showVerdictLine) && (
+            <section aria-label="Answer">
+              {directDisplay && (
+                <p className="max-w-[68ch] text-[17px] leading-[1.65] text-[var(--text)]">
+                  {renderDirectText(directDisplay)}
+                </p>
+              )}
+              {showVerdictLine && (
+                <div className={directDisplay ? 'mt-4' : undefined}>
                   <VerdictChips counts={counts} />
                 </div>
               )}
             </section>
           )}
 
-          {stepRows.length > 0 && (
-            <section aria-label="Checked steps" className="mt-10">
+          {(stepRows.length > 0 || (audit.change && audit.changeCheck)) && (
+            <div className="mt-6">
+              <button
+                type="button"
+                aria-expanded={proofOpen}
+                onClick={() => setProofOpen((v) => !v)}
+                className="proof-toggle"
+              >
+                Proof{counts.total > 0 ? ` · ${counts.verified} of ${counts.total} verified` : ''}
+                <ChevronDown className={`h-4 w-4 transition-transform ${proofOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {proofOpen && stepRows.length > 0 && (
+            <section aria-label="Checked steps" className="mt-4">
               <SectionHeading title="Checked steps" action={filterControl} />
-              <ol className="mt-3 divide-y divide-[var(--border)] rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-2 py-2 shadow-[var(--shadow-soft)] sm:px-3">
+              <ol className="mt-1 divide-y divide-[var(--border)]">
                 {(visibleRows as ClaimRowData[]).map((row) => (
                   <ClaimRow
                     key={row.key}
@@ -1130,11 +1156,9 @@ export function AnswerView({
             </section>
           )}
 
-          {audit.change && audit.changeCheck && (
-            <section
-              aria-label="What would change this answer"
-              className="mt-8 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5 sm:px-6"
-            >
+          {proofOpen && audit.change && audit.changeCheck && (
+            <section aria-label="What would change this answer" className="mt-8">
+
               <SectionHeading title="What would change this answer" />
               <div className="mt-2 max-w-[68ch] text-[15.5px] leading-[1.65] text-[var(--text)] [&_p]:my-0 [&_p]:text-[15.5px]">
                 <MarkdownRenderer
@@ -1157,10 +1181,7 @@ export function AnswerView({
           )}
 
           {!audit.premise && !audit.direct && audit.steps.length === 0 && turn.answer && (
-            <section
-              aria-label="Answer"
-              className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-6 shadow-[var(--shadow-soft)] sm:px-7"
-            >
+            <section aria-label="Answer">
               <div className="max-w-[68ch] text-[16.5px] leading-[1.65]">
                 <MarkdownRenderer
                   markdown={turn.answer}
@@ -1183,11 +1204,11 @@ export function AnswerView({
         <>
           <SourcesList sources={turn.sources} usedIndices={usedIndices} />
           {turn.unsourcedWarning && (
-            <p className="mt-4 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--text)]">
+            <p className="mt-4 border-l-2 border-[var(--warning)] py-1 pl-4 text-[13.5px] leading-relaxed text-[var(--text)]">
               This answer was not fully sourced. Treat unmarked claims with care.
             </p>
           )}
-          <footer className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-[var(--border)] pt-4">
+          <footer className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="min-w-0 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
               {metadataParts.join(' · ')}
               {turn.filters?.pastYear && (

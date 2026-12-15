@@ -13,6 +13,8 @@ interface ModelPickerProps {
   disabled?: boolean;
   /** Where each provider's key comes from, for the status label. */
   providerKeyStatus: Record<ByoProvider, ProviderKeyStatus>;
+  /** False until /api/models answers; rows then claim no availability. */
+  availabilityKnown?: boolean;
   /**
    * Controlled open state. Omit to let the picker manage its own
    * open/closed state internally (the original behaviour).
@@ -64,10 +66,12 @@ function shortName(model: ModelOption): string {
 
 function statusLabel(
   model: ModelOption,
-  providerKeyStatus: Record<ByoProvider, ProviderKeyStatus>
+  providerKeyStatus: Record<ByoProvider, ProviderKeyStatus>,
+  availabilityKnown: boolean
 ): string {
   const provider = providerOf(model.id);
   if (provider === 'extractive') return 'No key needed';
+  if (!availabilityKnown) return 'Checking';
   if (provider === 'free') return model.available ? 'Server free stack' : 'No server key';
   if (provider === null) return '';
   const status = providerKeyStatus[provider];
@@ -87,6 +91,7 @@ export function ModelPicker({
   onModelChange,
   disabled = false,
   providerKeyStatus,
+  availabilityKnown = true,
   open: controlledOpen,
   onOpenChange,
 }: ModelPickerProps) {
@@ -207,7 +212,7 @@ export function ModelPicker({
               </p>
               {group.options.map((model) => {
                 const isSelected = model.id === selectedModel;
-                const status = statusLabel(model, providerKeyStatus);
+                const status = statusLabel(model, providerKeyStatus, availabilityKnown);
                 const noKey = status === 'No key' || status === 'No server key';
                 return (
                   <button
