@@ -897,6 +897,59 @@ html, body, .blueprint-field { background-image: none !important; }
 }
 .sidebar-toggle-icon.sidebar-toggle-collapsed { transform: rotate(180deg); }
 
+/* Toggle inside the sidebar (v25): top-right beside the wordmark when
+   expanded or in the mobile drawer; in the collapsed rail it glides to
+   centre under the A while the top block grows to hold it, all on the
+   one 430ms clock. Position animates via left/top so the button itself
+   travels instead of popping between two layouts. */
+.sidebar-top {
+  position: relative; height: 64px;
+  transition: height var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-top { height: 106px; }
+}
+.sidebar-toggle-btn {
+  position: absolute; top: 14px; left: calc(100% - 48px); z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-soft); cursor: pointer; flex-shrink: 0;
+  transition:
+    left var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+    top var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 140ms ease, color 140ms ease;
+}
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-toggle-btn { left: calc(50% - 18px); top: 58px; }
+}
+.sidebar-toggle-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.sidebar-toggle-btn:active { color: var(--accent); }
+.sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* Mobile edge handle: the closed drawer is off-canvas, so this slim tab
+   on the sidebar's own left edge is the only way back in. It slides away
+   as the drawer opens; the close control lives inside the drawer. */
+.sidebar-edge-handle {
+  position: fixed; left: 0; top: 76px; z-index: 40;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 48px;
+  border: 1px solid var(--border); border-left: none;
+  border-radius: 0 12px 12px 0;
+  background: var(--surface); color: var(--text-soft);
+  box-shadow: var(--shadow-lift); cursor: pointer;
+  transition:
+    transform var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease, border-color 140ms ease, color 140ms ease;
+}
+.sidebar-edge-handle:hover { color: var(--text); border-color: var(--border-strong); }
+.sidebar-edge-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sidebar-edge-handle-hidden {
+  transform: translateX(-110%); opacity: 0; pointer-events: none;
+}
+
 /* Wordmark: A stays fixed (centre of the 76px rail); letheia letters
    reveal left to right on expand, disappear right to left on collapse,
    on the same 430ms clock as the sidebar width. */
@@ -1013,14 +1066,37 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
 .sidebar-nav-item svg, .sidebar-action > svg { flex-shrink: 0; }
 .sidebar-nav-label { font-size: 14px; font-weight: 600; }
 .sidebar-controls, .sidebar-library { padding-left: 16px; padding-right: 16px; }
-.sidebar-library { display: flex; flex-direction: column; gap: 4px; padding: 4px 12px 0; }
+.sidebar-library { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0; }
+/* Library hover is distinct from the nav selection pill: a quiet accent
+   edge inside the row, never a filled pill. */
+.sidebar-library .sidebar-action:hover { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Collapsed group separator: hairline with a centre dot between the nav
+   group and the library group. Hidden when expanded (labels do the job)
+   and on mobile (drawer is always expanded). */
+.sidebar-group-sep {
+  display: flex; align-items: center; justify-content: center;
+  height: 0; margin: 0 28px; opacity: 0; overflow: hidden;
+  border-top: 1px solid transparent;
+  transition: opacity 220ms ease, margin 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sidebar-group-sep span {
+  width: 4px; height: 4px; border-radius: 999px;
+  background: var(--text-faint); transform: translateY(-2.5px);
+}
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-group-sep {
+    height: 1px; margin: 12px 28px 2px; opacity: 1;
+    border-top-color: var(--border-strong);
+  }
+}
 .sidebar-library .sidebar-action { margin: 0; width: 100%; }
 .sidebar-group-label {
   margin: 18px 0 8px; color: var(--text-faint); max-height: 24px;
   transition: max-height 380ms cubic-bezier(0.32, 0.72, 0, 1), margin 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (min-width: 1024px) {
-  .sidebar-collapsed .sidebar-library .sidebar-group-label { max-height: 0; margin-top: 10px; margin-bottom: 0; }
+  .sidebar-collapsed .sidebar-library .sidebar-group-label { max-height: 0; margin-top: 4px; margin-bottom: 0; }
 }
 .sidebar-popover { position: absolute; left: calc(100% + 10px); top: 0; z-index: 50; box-shadow: var(--shadow-lift); }
 @media (max-width: 1023px) { .sidebar-popover { left: 0; top: calc(100% + 6px); } }
@@ -1040,6 +1116,7 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell, .sidebar-scrim, .sidebar-toggle-icon,
+  .sidebar-top, .sidebar-toggle-btn, .sidebar-edge-handle, .sidebar-group-sep,
   .sidebar-expanded-only, .sidebar-nav-label, .sidebar-controls,
   .sidebar-controls-inner > *, .sidebar-nav-item, .sidebar-action,
   .sidebar-group-label, .fox-dock .dock-selection, .sidebar-wordmark-letter {
@@ -1047,4 +1124,3 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
   }
 }
 
-@media (min-width: 1024px) { .sidebar-close-btn { display: none !important; } }

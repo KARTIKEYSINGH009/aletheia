@@ -704,10 +704,31 @@ export default function HomePage() {
     const raf = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setSidebarReady(true)));
     return () => window.cancelAnimationFrame(raf);
   }, []);
+  /* The toggle lives inside the sidebar itself. On mobile the drawer is
+     off-canvas when closed, so a slim handle on the sidebar's own edge is
+     the one open affordance; the close control sits inside the drawer. */
+  const [isMobileSidebar, setIsMobileSidebar] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const apply = () => setIsMobileSidebar(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarEdgeHandleRef = useRef<HTMLButtonElement>(null);
   const toggleSidebar = () => {
     /* Popovers would spill across the moving edge; close them first. */
     setActiveOverlay(null);
-    if (window.matchMedia('(max-width: 1023px)').matches) { setMobileSidebarOpen((v) => !v); return; }
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      const opening = !mobileSidebarOpen;
+      setMobileSidebarOpen(opening);
+      /* Keep keyboard focus with the control that owns the drawer. */
+      window.setTimeout(() => {
+        (opening ? sidebarToggleRef.current : sidebarEdgeHandleRef.current)?.focus({ preventScroll: true });
+      }, 60);
+      return;
+    }
     setSidebarExpanded((v) => { try { localStorage.setItem('aletheia.sidebar.v1', v ? 'collapsed' : 'expanded'); } catch { /* ignore */ } return !v; });
   };
   const settingsOpen = activeOverlay === 'keys';
@@ -1446,8 +1467,11 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text)]">
       <button type="button" aria-label="Close sidebar" aria-hidden={!mobileSidebarOpen} tabIndex={mobileSidebarOpen ? 0 : -1} onClick={() => setMobileSidebarOpen(false)} className={`sidebar-scrim fixed inset-0 z-40 bg-[var(--overlay)] lg:hidden ${mobileSidebarOpen ? 'sidebar-scrim-open' : ''}`} />
+      {/* Mobile only: the closed drawer is off-canvas, so its own edge
+          handle is the minimal way back in. It leaves with the drawer. */}
+      <button ref={sidebarEdgeHandleRef} type="button" onClick={toggleSidebar} aria-controls="aletheia-sidebar" aria-expanded={mobileSidebarOpen} aria-hidden={mobileSidebarOpen} tabIndex={mobileSidebarOpen ? -1 : 0} aria-label="Open sidebar" title="Open sidebar" className={`sidebar-edge-handle lg:hidden ${mobileSidebarOpen ? 'sidebar-edge-handle-hidden' : ''}`}><PanelLeft className="h-4 w-4" aria-hidden="true" /></button>
       <aside id="aletheia-sidebar" aria-label="Sections and controls" data-expanded={sidebarExpanded} className={`fox-dock sidebar-shell ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${mobileSidebarOpen ? 'sidebar-mobile-open' : ''} ${sidebarReady ? '' : 'sidebar-no-motion'}`}>
-        <div className="flex h-[64px] shrink-0 items-center gap-2 pr-3 pl-[26px]">
+        <div className="sidebar-top flex shrink-0 items-start gap-2 pr-3 pl-[29px] pt-[12px]">
           <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia" title={AVATAR_LINES[avatarState]} className="sidebar-wordmark display-type flex h-10 shrink-0 items-center text-[24px] leading-none font-bold tracking-[-0.02em]">
             <span className="sidebar-wordmark-a" aria-hidden="true">A</span>
             <span className="sidebar-wordmark-letters" aria-hidden="true">
@@ -1456,7 +1480,10 @@ export default function HomePage() {
               ))}
             </span>
           </button>
-                    <button type="button" onClick={() => setMobileSidebarOpen(false)} aria-label="Close sidebar" className="sidebar-close-btn header-btn ml-auto !px-0 w-9 justify-center"><X className="h-4 w-4" aria-hidden="true" /></button>
+          {/* Toggle inside the sidebar: top-right beside the wordmark when
+              expanded, centred under the A in the collapsed rail, and the
+              drawer close control on mobile. */}
+          <button ref={sidebarToggleRef} type="button" onClick={toggleSidebar} aria-controls="aletheia-sidebar" aria-expanded={isMobileSidebar ? mobileSidebarOpen : sidebarExpanded} aria-label={isMobileSidebar ? 'Close sidebar' : sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title={isMobileSidebar ? 'Close sidebar' : sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} className="sidebar-toggle-btn"><span className={`sidebar-toggle-icon ${!isMobileSidebar && !sidebarExpanded ? 'sidebar-toggle-collapsed' : ''}`}><PanelLeft className="h-4 w-4" aria-hidden="true" /></span></button>
         </div>
         <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-visible px-0 pb-4">
           <nav ref={dockNavRef} aria-label="Main sections" className="relative flex flex-col gap-[6px] pt-[6px]">
@@ -1468,6 +1495,10 @@ export default function HomePage() {
               </button>
             ))}
           </nav>
+
+          {/* Collapsed rail group break: nav above, library below.
+              Expanded state uses the Search/Model/Library labels instead. */}
+          <div aria-hidden="true" className="sidebar-group-sep"><span /></div>
 
           <div className="sidebar-controls" inert={!sidebarExpanded && !mobileSidebarOpen}>
             <div className="sidebar-controls-inner">
@@ -1516,7 +1547,6 @@ export default function HomePage() {
       <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}>
       <header className="header-bar sticky top-0 z-30 shrink-0">
         <div className="mx-auto flex w-full max-w-[1360px] items-center gap-2 px-3 py-2.5 md:px-6">
-          <button type="button" onClick={toggleSidebar} aria-controls="aletheia-sidebar" aria-expanded={mobileSidebarOpen || sidebarExpanded} aria-label={sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title="Sidebar" className="header-btn shrink-0 !px-0 w-9 justify-center"><span className={`sidebar-toggle-icon ${sidebarExpanded || mobileSidebarOpen ? '' : 'sidebar-toggle-collapsed'}`}><PanelLeft className="h-4 w-4" aria-hidden="true" /></span></button>
           <span className="hidden items-center gap-1.5 min-[560px]:inline-flex" aria-live="polite">
             <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
             <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">{listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}</span>
