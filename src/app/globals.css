@@ -781,3 +781,19 @@ button { font-weight: 600; }
 .memory-panel { animation: memory-slide 240ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes memory-slide { from { transform: translateX(32px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .memory-panel { animation: none; } }
+
+/* Psychology craft: instant feedback, one primary decision */
+.spot-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.command-chip { transition: transform 100ms ease, border-color 120ms ease, color 120ms ease, background-color 120ms ease; }
+.command-chip:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .command-chip, .spot-panel button { transition: none; }
+  .command-chip:active, .spot-panel button:active { transform: none; }
+}
+
+/* Psychology craft mobile: one decision, hook above fold, no overflow */
+@media (max-width: 640px) {
+  .utility-controls { display: none; }
+  .den-fox { transform: scale(0.68); margin: -26px 0 -30px; }
+  html, body { overflow-x: clip; }
+}

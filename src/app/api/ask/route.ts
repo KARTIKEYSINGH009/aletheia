@@ -4,13 +4,14 @@ import { checkClaim, claimSourceScore } from '@/lib/check';
 import {
   buildExtractiveAnswer,
   generateFollowups,
+  judgeEntailment,
   MAX_PASTE_CLAIMS,
   resolveProvider,
   rewriteSearchQueries,
   splitPasteClaims,
   streamSynthesizedAnswer,
 } from '@/lib/llm';
-import { searchAndVerifySources } from '@/lib/search';
+import { searchAndVerifySources, searchAndVerifySourcesWithStatus } from '@/lib/search';
 import { checkServerKeyUse, clientIp } from '@/lib/rateLimit';
 import type {
   AskRequestBody,
@@ -18,6 +19,7 @@ import type {
   HistoryMessage,
   PasteClaim,
   SearchFilters,
+  SearchStatus,
   SourceItem,
   VerifiedSource,
 } from '@/lib/types';
@@ -62,6 +64,8 @@ function publicSources(sources: VerifiedSource[]): SourceItem[] {
     title: s.title,
     snippet: s.snippet,
     excerpt: s.excerpt.slice(0, 1400),
+    kind: s.kind,
+    provider: s.provider,
   }));
 }
 
@@ -187,11 +191,14 @@ export async function POST(request: NextRequest) {
         const queries = rewrittenQueries.length > 0 ? rewrittenQueries : [query];
         send('query_rewrite', { queries });
 
-        let verifiedSources = await searchAndVerifySources(
+        const searchResult = await searchAndVerifySourcesWithStatus(
           queries,
           byoTavilyKey,
           searchOptions
         );
+        let verifiedSources = searchResult.sources;
+        send('search_status', { searchStatus: searchResult.status });
+        send('status', { message: searchResult.status.note });
         send('sources', { sources: publicSources(verifiedSources) });
 
         let fullAnswer = '';
@@ -279,6 +286,23 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        if (provider && fullAnswer && verifiedSources.length > 0) {
+          const auditNow = parseAuditAnswer(fullAnswer, publicSources(verifiedSources));
+          const borderline = [
+            ...(auditNow.direct && auditNow.directCheck ? [{ claim: auditNow.direct, citations: auditNow.directCitations, check: auditNow.directCheck }] : []),
+            ...auditNow.steps.map((step) => ({ claim: step.text, citations: step.citations, check: step.check })),
+          ].filter((item) => item.citations.length > 0 && (item.check.status === 'weak' || (item.check.status === 'verified' && item.check.overlap < 0.8)));
+          if (borderline.length > 0) {
+            send('status', { message: 'Meaning check on borderline claims. Code checks already ran first.' });
+            const overrides = await judgeEntailment(provider, borderline.map((item) => ({
+              claim: item.claim,
+              check: item.check,
+              passage: item.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter(Boolean).map((src) => `${src!.title}. ${src!.excerpt}`).join(' '),
+            })));
+            if (Object.keys(overrides).length > 0) send('checks', { checkOverrides: overrides });
+          }
+        }
+
         const followups = await generateFollowups(
           query,
           fullAnswer,
@@ -316,13 +340,15 @@ export async function POST(request: NextRequest) {
         const perClaimSources = new Map<PasteClaim, VerifiedSource[]>();
         const sourcesPerClaim = depth === 'quick' ? 2 : 3;
 
+        const pasteSearch: { status: SearchStatus | null } = { status: null };
         const searchClaim = async (claim: PasteClaim) => {
-          const found = await searchAndVerifySources(
+          const result = await searchAndVerifySourcesWithStatus(
             [claim.text.slice(0, 180)],
             byoTavilyKey,
             { depth, filters, maxSources: sourcesPerClaim, maxQueries: 1 }
           );
-          return found;
+          if (!pasteSearch.status) pasteSearch.status = result.status;
+          return result.sources;
         };
 
         for (let i = 0; i < checkable.length; i += 3) {
@@ -385,6 +411,23 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        if (provider) {
+          const borderline = checkable.map((claim) => {
+            const cited = claim.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter((src): src is VerifiedSource => Boolean(src));
+            return { claim, cited, check: checkClaim(claim.text, publicSources(cited)) };
+          }).filter((item) => item.cited.length > 0 && (item.check.status === 'weak' || (item.check.status === 'verified' && item.check.overlap < 0.8)));
+          if (borderline.length > 0) {
+            const overrides = await judgeEntailment(provider, borderline.map((item) => ({
+              claim: item.claim.text, check: item.check,
+              passage: item.cited.map((src) => `${src.title}. ${src.excerpt}`).join(' '),
+            })));
+            for (const claim of checkable) if (overrides[claim.text]) claim.checkOverride = overrides[claim.text];
+          }
+        }
+        if (pasteSearch.status) {
+          send('search_status', { searchStatus: { ...pasteSearch.status, verified: verifiedSources.length } });
+          send('status', { message: pasteSearch.status.note });
+        }
         send('sources', { sources: publicSources(verifiedSources) });
         send('claims', { claims, claimsCapped });
 
@@ -396,10 +439,10 @@ export async function POST(request: NextRequest) {
           const cited = claim.citations
             .map((n) => verifiedSources.find((s) => s.index === n))
             .filter((s): s is VerifiedSource => Boolean(s));
-          const status = checkClaim(claim.text, publicSources(cited)).status;
+          const status = (claim.checkOverride ?? checkClaim(claim.text, publicSources(cited))).status;
           if (status === 'verified') verified += 1;
           else if (status === 'contradicted') failed += 1;
-          else if (status === 'weak') weak += 1;
+          else if (status === 'weak' || status === 'scope-breach') weak += 1;
           else notFound += 1;
         }
         const notCheckable = claims.length - checkable.length;

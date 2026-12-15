@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, Layers, MessageCircleQuestion, MessagesSquare, Moon, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -15,11 +15,11 @@ import {
   depthConfirmation,
   filterConfirmation,
   greetingForHour,
-  homeLine,
   spokenLineForTurn,
   verdictCounts,
 } from '@/lib/agent';
 import { checkClaim } from '@/lib/check';
+import { runEval } from '@/lib/evalClaims';
 import type {
   AskMode,
   ByoProvider,
@@ -30,6 +30,7 @@ import type {
   HistoryMessage,
   ModelOption,
   ModelsConfigResponse,
+  SearchStatus,
   SourceItem,
   Thread,
   Turn,
@@ -234,7 +235,7 @@ function UtilityControls({
 }) {
   const depthIndex = Math.max(0, DEPTH_OPTIONS.findIndex((o) => o.id === depth));
   return (
-    <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2 min-[900px]:order-none min-[900px]:w-auto min-[900px]:flex-nowrap">
+    <div className="utility-controls order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2 min-[900px]:order-none min-[900px]:w-auto min-[900px]:flex-nowrap">
       <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Depth">
         <span className="hidden text-[11px] font-semibold tracking-[0.08em] text-[var(--text-faint)] uppercase min-[1500px]:inline">
           Depth
@@ -347,7 +348,7 @@ function memoryLines(thread: Thread): MemoryLine[] {
       text: turn.query.replace(/\s+/g, ' ').slice(0, 160),
     });
     const direct = turn.answer
-      ? parseAuditAnswer(turn.answer, turn.sources).direct
+      ? parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {}).direct
       : null;
     lines.push({
       id: `${turn.id}:a`,
@@ -608,6 +609,98 @@ function TickRuler() {
   );
 }
 
+const SPOT_ROUNDS = [
+  {
+    source: 'SAMPLE source: Air pollution in Delhi rose by 20 percent last year. The report covers Delhi only.',
+    claims: ['Air pollution in Delhi rose by 20 percent last year.', 'Air pollution in India rose by 20 percent last year.'],
+    breach: 1,
+    payoff: 'Scope breach. The source covers Delhi. The second claim widens it to India. Aletheia blocks Verified for exactly this move.',
+  },
+  {
+    source: 'SAMPLE source: In adults over 65, the treatment cut falls by 30 percent.',
+    claims: ['The treatment cuts falls by 30 percent in children.', 'In adults over 65, the treatment cut falls by 30 percent.'],
+    breach: 0,
+    payoff: 'Scope breach. The study was adults over 65. The first claim moves it to children, a population never tested.',
+  },
+  {
+    source: 'SAMPLE source: In lab tests at 25 degrees, the battery kept 90 percent capacity.',
+    claims: ['In lab tests at 25 degrees, the battery kept 90 percent capacity.', 'The battery keeps 90 percent capacity.'],
+    breach: 1,
+    payoff: 'Scope breach. The condition was dropped. Lab result at 25 degrees is not a promise everywhere.',
+  },
+];
+
+function SpotTheBreach({ onTryOwn }: { onTryOwn: () => void }) {
+  const [round, setRound] = useState(0);
+  const [guess, setGuess] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const current = SPOT_ROUNDS[round];
+  const done = guess !== null;
+  const choose = (index: number) => {
+    if (done) return;
+    setGuess(index);
+    if (index === current.breach) setScore((value) => value + 1);
+  };
+  const next = () => {
+    if (round < SPOT_ROUNDS.length - 1) {
+      setRound(round + 1);
+      setGuess(null);
+    }
+  };
+  return (
+    <div className="spot-panel mt-4 border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-4" aria-label="Spot the scope breach sample challenge">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="micro-label text-[var(--accent)]">Sample · spot the breach</p>
+        <p className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]" aria-live="polite">
+          {String(round + 1).padStart(2, '0')}/03 · score {score}/{round + (done ? 1 : 0)}
+        </p>
+      </div>
+      <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">{current.source}</p>
+      <p className="mt-3 text-[15px] font-semibold text-[var(--text)]">One claim widens its source. Which one?</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {current.claims.map((claim, index) => {
+          const isBreach = index === current.breach;
+          const chosen = guess === index;
+          return (
+            <button
+              key={claim}
+              type="button"
+              onClick={() => choose(index)}
+              aria-pressed={chosen}
+              className={`min-h-[56px] border px-3.5 py-3 text-left text-[14px] leading-snug transition-transform duration-100 active:scale-[0.99] ${done && isBreach ? 'border-[var(--warning)] bg-[var(--warning-subtle)] text-[var(--text)]' : done && chosen ? 'border-[var(--danger)] bg-[var(--danger-subtle)] text-[var(--text)]' : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]'}`}
+            >
+              <span className="micro-label mr-2 text-[var(--text-faint)]">{index === 0 ? 'A' : 'B'}</span>
+              {claim}
+              {done && isBreach && <span className="micro-label mt-2 block text-[var(--warning)]">Scope breach</span>}
+              {done && !isBreach && <span className="micro-label mt-2 block text-[var(--verified)]">Holds</span>}
+            </button>
+          );
+        })}
+      </div>
+      {done && (
+        <div className="agent-line-in mt-3 border-t border-[var(--border)] pt-3" aria-live="polite">
+          <p className="text-[14px] leading-relaxed text-[var(--text)]">
+            <strong>{guess === current.breach ? 'Caught it. ' : 'That one holds. '}</strong>
+            {current.payoff}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {round < SPOT_ROUNDS.length - 1 ? (
+              <button type="button" onClick={next} className="command-chip inline-flex min-h-[44px] items-center border border-[var(--accent)] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]">
+                Next claim {round + 2}/03
+              </button>
+            ) : (
+              <p className="font-mono text-[12px] text-[var(--text-muted)]">Final score {score}/03. Now try a real one.</p>
+            )}
+            <button type="button" onClick={onTryOwn} className="command-chip inline-flex min-h-[44px] items-center border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-[13.5px] font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]">
+              Check my own claim
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function HomePage() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -619,6 +712,7 @@ export default function HomePage() {
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
   const [byoTavilyKey, setByoTavilyKey] = useState<string>('');
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
+  const [searchProviders, setSearchProviders] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [inputMode, setInputMode] = useState<TurnKind>('ask');
   /* Main sections: Ask is the den only; Proof is its own sidebar view. */
@@ -699,6 +793,7 @@ export default function HomePage() {
           data.hasLlamaKey;
         setHasLlmKey(anyKey);
         setHasServerTavilyKey(data.hasTavilyKey);
+        setSearchProviders(data.searchProviders ?? []);
         setSelectedModel((prev) => {
           const exists = data.models.some((m) => m.id === prev);
           return exists ? prev : data.defaultModel;
@@ -1027,6 +1122,12 @@ export default function HomePage() {
               status: 'searching',
               rewrittenQueries: queries,
             }));
+          } else if (eventName === 'search_status') {
+            const searchStatus = payload.searchStatus as SearchStatus | undefined;
+            if (searchStatus) updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, searchStatus }));
+          } else if (eventName === 'checks') {
+            const checkOverrides = payload.checkOverrides as Turn['checkOverrides'];
+            if (checkOverrides) updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, checkOverrides }));
           } else if (eventName === 'sources') {
             const sources = Array.isArray(payload.sources)
               ? (payload.sources as SourceItem[])
@@ -1256,16 +1357,16 @@ export default function HomePage() {
     if (lastTurn.status === 'completed') {
       if (lastTurn.kind === 'paste' && lastTurn.claims) {
         const checks = lastTurn.claims.filter((c) => c.checkable).map((c) =>
-          checkClaim(c.text, c.citations.map((n) => lastTurn.sources.find((src) => src.index === n)).filter(Boolean) as SourceItem[]));
+          (c.checkOverride ?? checkClaim(c.text, c.citations.map((n) => lastTurn.sources.find((src) => src.index === n)).filter(Boolean) as SourceItem[])));
         if (checks.some((c) => c.status === 'not-found' || c.status === 'contradicted')) return 'notfound';
-        if (checks.some((c) => c.status === 'weak')) return 'weak';
+        if (checks.some((c) => c.status === 'weak' || c.status === 'scope-breach')) return 'weak';
         return checks.length > 0 ? 'verified' : 'idle';
       }
-      const audit = parseAuditAnswer(lastTurn.answer, lastTurn.sources);
+      const audit = parseAuditAnswer(lastTurn.answer, lastTurn.sources, lastTurn.checkOverrides ?? {});
       if (audit.premise) return 'premise';
       if (lastTurn.sources.length === 0 || lastTurn.unsourcedWarning) return 'notfound';
       if (audit.steps.some((step) => step.check.status === 'not-found' || step.check.status === 'contradicted')) return 'notfound';
-      if (audit.steps.some((step) => step.check.status === 'weak')) return 'weak';
+      if (audit.steps.some((step) => (step.check.status === 'weak' || step.check.status === 'scope-breach'))) return 'weak';
       return 'verified';
     }
     return 'idle';
@@ -1667,8 +1768,12 @@ export default function HomePage() {
                           ? 'TAVILY · SERVER KEY'
                           : hasServerTavilyKey === null
                             ? 'CHECKING'
-                            : 'DUCKDUCKGO FALLBACK'}
+                            : 'BACKUP CHAIN · NO SERVER SEARCH KEY'}
                     </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="micro-label text-[var(--text-faint)]">Search chain</dt>
+                    <dd className="max-w-[62%] text-right text-[var(--text-muted)]">{searchProviders.length > 0 ? searchProviders.join(' -> ') : 'CHECKING'}</dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-3">
                     <dt className="micro-label text-[var(--text-faint)]">Depth</dt>
@@ -1686,7 +1791,7 @@ export default function HomePage() {
                   </div>
                   <div className="flex items-baseline justify-between gap-3">
                     <dt className="micro-label text-[var(--text-faint)]">Checker</dt>
-                    <dd className="text-[var(--text)]">CODE · NUMBERS / DATES / NAMES</dd>
+                    <dd className="text-[var(--text)]">CODE + SCOPE + MEANING GATE</dd>
                   </div>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
@@ -1773,6 +1878,27 @@ export default function HomePage() {
               </button>
             ))}
           </section>
+
+          <section aria-label="Checker eval" className="instrument-frame mt-8 border border-[var(--border)] bg-[var(--surface)] px-4 py-5 md:px-6">
+            <p className="micro-label text-[var(--accent)]">Trail 05 · Checker eval, measured locally</p>
+            <h3 className="display-type mt-2 text-[22px] font-semibold">Verified has to earn the word.</h3>
+            <p className="mt-2 max-w-[72ch] text-[14px] leading-relaxed text-[var(--text-muted)]">
+              200 labelled synthetic claim and passage pairs, 10 classes of 20: supported, paraphrased, number-swapped, entity-swapped, negated, place-widened, population-swapped, denominator-swapped, time-widened, condition-dropped. Synthetic templates, not real-world traffic. Numbers below are computed in your browser from the same checker code, not typed in.
+            </p>
+            {(() => { const ev = runEval(); return (
+              <>
+                <dl className="mt-4 grid grid-cols-2 gap-3 font-mono text-[12px] md:grid-cols-4">
+                  <div className="border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-3"><dt className="micro-label text-[var(--text-faint)]">Citation recall</dt><dd className="display-type mt-1 text-[26px] font-semibold text-[var(--verified)]">{Math.round(ev.citationRecall * 100)}%</dd><dd className="text-[var(--text-muted)]">{ev.trueVerified}/{ev.supported} supported verified</dd></div>
+                  <div className="border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-3"><dt className="micro-label text-[var(--text-faint)]">Citation precision</dt><dd className="display-type mt-1 text-[26px] font-semibold text-[var(--verified)]">{Math.round(ev.citationPrecision * 100)}%</dd><dd className="text-[var(--text-muted)]">{ev.trueVerified}/{ev.verified} verified were supported</dd></div>
+                  <div className="border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-3"><dt className="micro-label text-[var(--text-faint)]">False Verified</dt><dd className="display-type mt-1 text-[26px] font-semibold text-[var(--accent)]">{ev.falseVerified}</dd><dd className="text-[var(--text-muted)]">{Math.round(ev.falseVerifiedRate * 100)}% of {ev.unsupported} unsupported</dd></div>
+                  <div className="border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-3"><dt className="micro-label text-[var(--text-faint)]">Scope breach caught</dt><dd className="display-type mt-1 text-[26px] font-semibold text-[var(--accent)]">{ev.byStatus['scope-breach'] ?? 0}</dd><dd className="text-[var(--text-muted)]">of 100 scope-widened cases</dd></div>
+                </dl>
+                <ul className="mt-4 grid gap-x-6 gap-y-1 font-mono text-[11.5px] text-[var(--text-muted)] md:grid-cols-2">
+                  {ev.byClass.map((row) => <li key={row.klass} className="flex justify-between gap-3 border-b border-[var(--border)] py-1"><span>{row.klass}</span><span>{row.verified}/{row.total} verified · {row.falseVerified} false</span></li>)}
+                </ul>
+              </>
+            ); })()}
+          </section>
           </section>
         </main>
       ) : !activeThread ? (
@@ -1787,7 +1913,7 @@ export default function HomePage() {
             <TickRuler />
             <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
               <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
-                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="shrink-0">
+                <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="den-fox shrink-0">
                   <AletheiaAvatar state={avatarState} size={168} />
                 </button>
                 <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
@@ -1797,20 +1923,20 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="min-w-0">
-                <h1 className="display-type text-[32px] leading-[1.12] font-semibold min-[560px]:text-[44px]">
-                  {greetingForHour(hour)}
+                <p className="micro-label text-[var(--text-faint)]">{greetingForHour(hour)}</p>
+                <h1 className="display-type mt-1 text-[34px] leading-[1.05] font-semibold tracking-[-0.02em] min-[560px]:text-[46px]">
+                  One claim widens its source. Spot it.
                 </h1>
-                <div className="speech-bubble agent-line-in relative mt-4 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4" aria-live="polite">
-                  <p className="text-[16px] leading-relaxed text-[var(--text)]">
-                    {agentNotice ?? homeLine({ threadCount: threads.length, memoryCount: 0, keysSet })}
+                <div className="speech-bubble agent-line-in relative mt-3 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3" aria-live="polite">
+                  <p className="text-[15px] leading-relaxed text-[var(--text)]">
+                    {agentNotice ?? 'I prove every step from live sources, and say so when I cannot. Try the sample, then hand me a real claim.'}
                   </p>
-                  <p className="micro-label mt-1.5 text-[var(--text-faint)]">Aletheia</p>
+                  <p className="micro-label mt-1 text-[var(--text-faint)]">Aletheia</p>
                 </div>
+                <SpotTheBreach onTryOwn={() => focusAskBox('paste')} />
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
                   {[
-                    { icon: MessageCircleQuestion, label: 'Check a fact for me', action: () => { setAgentNotice('Go ahead. Ask it plainly and I will prove every step.'); focusAskBox('ask'); } },
                     { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
-                    { icon: Layers, label: 'Go deep on the next one', action: () => { confirmDepth('deep'); focusAskBox(inputMode); } },
                     { icon: History, label: 'What do you remember?', action: () => {
                         setAgentNotice(threads.length === 0
                           ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'

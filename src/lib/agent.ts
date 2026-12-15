@@ -46,7 +46,7 @@ export function verdictCounts(turn: Turn): VerdictCounts {
   if (turn.kind === 'paste' && turn.claims) {
     const checks = turn.claims
       .filter((c) => c.checkable)
-      .map((c) =>
+      .map((c) => c.checkOverride ??
         checkClaim(
           c.text,
           c.citations
@@ -56,7 +56,7 @@ export function verdictCounts(turn: Turn): VerdictCounts {
       );
     return {
       verified: checks.filter((c) => c.status === 'verified').length,
-      weak: checks.filter((c) => c.status === 'weak').length,
+      weak: checks.filter((c) => (c.status === 'weak' || c.status === 'scope-breach')).length,
       notFound: checks.filter(
         (c) => c.status === 'not-found' || c.status === 'contradicted'
       ).length,
@@ -64,11 +64,11 @@ export function verdictCounts(turn: Turn): VerdictCounts {
       premise: false,
     };
   }
-  const audit = parseAuditAnswer(turn.answer, turn.sources);
+  const audit = parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {});
   const steps = audit.steps;
   return {
     verified: steps.filter((s) => s.check.status === 'verified').length,
-    weak: steps.filter((s) => s.check.status === 'weak').length,
+    weak: steps.filter((s) => (s.check.status === 'weak' || s.check.status === 'scope-breach')).length,
     notFound: steps.filter(
       (s) => s.check.status === 'not-found' || s.check.status === 'contradicted'
     ).length,
@@ -105,7 +105,7 @@ export function agentLineForTurn(turn: Turn, memoryCount = 0): string {
 
   // Completed.
   const counts = verdictCounts(turn);
-  const audit = paste ? null : parseAuditAnswer(turn.answer, turn.sources);
+  const audit = paste ? null : parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {});
   const memoryNote =
     memoryCount > 0
       ? ` I am carrying ${countPhrase(memoryCount, 'memory line')} from this conversation; delete any of them below and I drop it.`

@@ -14,6 +14,7 @@ import type { SourceItem } from './types';
 export type ClaimStatus =
   | 'verified'
   | 'weak'
+  | 'scope-breach'
   | 'contradicted'
   | 'not-found'
   | 'not-checkable';
@@ -30,6 +31,7 @@ export interface ClaimCheck {
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
   verified: 'Verified',
   weak: 'Source cited, check weak',
+  'scope-breach': 'Scope breach',
   contradicted: 'Check failed',
   'not-found': 'Not found in fetched sources',
   'not-checkable': 'Not checkable',
@@ -132,6 +134,115 @@ function extractEntities(text: string): string[] {
 
 const NEGATION = /\b(not|no|never|none|neither|nor|cannot|can't|couldn't|doesn't|didn't|don't|isn't|aren't|wasn't|weren't|won't|without)\b/i;
 
+
+/* Scope guard: a true passage can still be narrower than the claim.
+   Downgrade only, never upgrade. Plain reason names the mismatch. */
+const POPULATIONS = [
+  'children', 'child', 'adults', 'adult', 'students', 'student', 'applicants', 'applicant',
+  'women', 'woman', 'men', 'man', 'patients', 'patient', 'workers', 'employees',
+  'teachers', 'farmers', 'residents', 'citizens', 'voters', 'households', 'companies',
+  'schools', 'hospitals', 'infants', 'teenagers', 'elderly', 'seniors',
+];
+const PLACE_WORDS = [
+  'delhi', 'mumbai', 'india', 'indian', 'bhopal', 'gorakhpur', 'london', 'england',
+  'britain', 'america', 'usa', 'china', 'japan', 'germany', 'france', 'canada',
+  'australia', 'pakistan', 'bangladesh', 'nepal', 'kerala', 'maharashtra', 'gujarat',
+  'punjab', 'karnataka', 'tamil nadu', 'uttar pradesh', 'madhya pradesh', 'west bengal',
+];
+const CONDITION_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: /\bin laboratory tests?\b|\blab(?:oratory)? (?:tests?|conditions?)\b/, label: 'laboratory tests' },
+  { re: /\bat low brightness\b/, label: 'low brightness' },
+  { re: /\bwith wi-?fi off\b|\bwi-?fi (?:off|disabled)\b/, label: 'wifi off' },
+  { re: /\bduring (?:the )?(?:lockdown|pandemic|trial|study|winter|summer)\b/, label: 'a limited period' },
+  { re: /\bunder (?:controlled|ideal|test) conditions?\b/, label: 'controlled conditions' },
+  { re: /\bamong (?:those|people|patients|students|applicants|adults|children)\b/, label: 'a limited group' },
+  { re: /\bonly (?:in|among|for|when)\b/, label: 'an only condition' },
+  { re: /\bwhen (?:used|tested|measured|charged|connected)\b/, label: 'a use condition' },
+];
+
+function presentWords(text: string, vocab: string[]): string[] {
+  return vocab.filter((w) => new RegExp(`\\b${w.replace(/ /g, '\\s+')}\\b`).test(text));
+}
+
+function denominatorOf(text: string): string | null {
+  const m = text.match(/\b(?:percent|%)\s+of\s+(?:the\s+)?([a-z][a-z\s-]{2,28}?)(?:\s+(?:received|were|was|are|is|had|have|reported|said|got|won|passed|failed)\b|[.,;]|$)/);
+  if (!m) return null;
+  return m[1].trim().replace(/\s+/g, ' ');
+}
+
+export function scopeBreachReason(claimRaw: string, passageRaw: string): string | null {
+  const claim = normalize(claimRaw);
+  const passage = normalize(passageRaw);
+
+  const claimPops = presentWords(claim, POPULATIONS);
+  const passagePops = presentWords(passage, POPULATIONS);
+  for (const pop of claimPops) {
+    const singular = pop.replace(/s$/, '');
+    if (!passagePops.some((p) => p.replace(/s$/, '') === singular)) {
+      const other = passagePops[0];
+      return other
+        ? `Scope breach: passage says ${other}, claim says ${pop}. The passage is narrower than the claim.`
+        : `Scope breach: claim says ${pop}, but the cited passage does not name that group.`;
+    }
+  }
+  // Passage names a specific group, claim drops it and sounds general.
+  if (passagePops.length > 0 && claimPops.length === 0 && /\b(percent|%|reduced|rose|fell|increased|decreased|lasts|rate)\b/.test(claim)) {
+    // Only flag when the group sits close to the figure in the passage.
+    const idx = passage.search(/\d/);
+    const near = idx >= 0 ? passage.slice(Math.max(0, idx - 90), idx + 130) : passage;
+    const nearPops = presentWords(near, POPULATIONS);
+    if (nearPops.length > 0) {
+      return `Scope breach: passage limits this to ${nearPops[0]}, claim drops that limit.`;
+    }
+  }
+
+  const claimPlaces = presentWords(claim, PLACE_WORDS);
+  const passagePlaces = presentWords(passage, PLACE_WORDS);
+  // Delhi passage widened to India claim: claim place present in passage
+  // as the wider container, but passage also carries a narrower place the
+  // claim dropped.
+  const narrowerDropped = passagePlaces.filter((place) => !claimPlaces.includes(place));
+  if (claimPlaces.length > 0 && narrowerDropped.length > 0) {
+    const claimPlace = claimPlaces[0];
+    const narrow = narrowerDropped[0];
+    if (passage.includes(`${narrow}, ${claimPlace}`) || passage.includes(`${narrow} ${claimPlace}`) || claimPlace === 'india' || claimPlace === 'indian') {
+      return `Scope breach: passage says ${narrow}, claim widens it to ${claimPlace}.`;
+    }
+  }
+  for (const place of claimPlaces) {
+    if (!passagePlaces.includes(place) && passagePlaces.length > 0) {
+      return `Scope breach: passage says ${passagePlaces[0]}, claim says ${place}.`;
+    }
+  }
+
+  const claimDenom = denominatorOf(claim);
+  const passageDenom = denominatorOf(passage);
+  if (claimDenom && passageDenom && claimDenom !== passageDenom) {
+    return `Scope breach: passage denominator is ${passageDenom}, claim says ${claimDenom}.`;
+  }
+
+  const passageYears = Array.from(passage.matchAll(/\b(19|20)\d{2}\b/g)).map((m) => Number(m[0]));
+  const claimYears = Array.from(claim.matchAll(/\b(19|20)\d{2}\b/g)).map((m) => Number(m[0]));
+  const claimCurrent = /\b(is|are|currently|now|today|this year)\b/.test(claim);
+  const currentYear = new Date().getFullYear();
+  if (claimCurrent && claimYears.length === 0 && passageYears.length > 0 && Math.max(...passageYears) < currentYear - 1) {
+    return `Scope breach: passage figure is from ${Math.max(...passageYears)}, claim states it as current.`;
+  }
+
+  for (const cond of CONDITION_PATTERNS) {
+    if (cond.re.test(passage) && !cond.re.test(claim)) {
+      // Avoid flagging generic condition words far from the figure.
+      const figureIdx = passage.search(/\d/);
+      const condMatch = passage.match(cond.re);
+      const condIdx = condMatch?.index ?? -1;
+      if (figureIdx < 0 || condIdx < 0 || Math.abs(condIdx - figureIdx) < 220) {
+        return `Scope breach: passage condition is ${cond.label}, claim drops that condition.`;
+      }
+    }
+  }
+  return null;
+}
+
 function passageOf(sources: SourceItem[]): string {
   return normalize(
     sources
@@ -187,6 +298,11 @@ export function checkClaim(claim: string, citedSources: SourceItem[]): ClaimChec
         overlap,
       };
     }
+  }
+
+  const scopeReason = scopeBreachReason(cleanClaim, passage);
+  if (scopeReason) {
+    return { status: 'scope-breach', label: CLAIM_STATUS_LABELS['scope-breach'], reason: scopeReason, overlap };
   }
 
   const entities = extractEntities(cleanClaim);
@@ -259,6 +375,7 @@ export function claimSourceScore(claim: string, source: SourceItem): number {
   const statusRank: Record<ClaimStatus, number> = {
     verified: 4,
     weak: 2,
+    'scope-breach': 2,
     contradicted: 1,
     'not-found': 0,
     'not-checkable': 0,

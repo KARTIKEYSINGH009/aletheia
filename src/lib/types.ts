@@ -1,3 +1,19 @@
+import type { SourceKind } from './sourceKind';
+import type { ClaimCheck } from './check';
+
+export type { SourceKind };
+
+export interface SearchStatus {
+  provider: string;
+  providersTried: string[];
+  cached: boolean;
+  retries: number;
+  candidates: number;
+  verified: number;
+  route: string | null;
+  note: string;
+}
+
 export interface SourceItem {
   index: number;
   url: string;
@@ -6,6 +22,8 @@ export interface SourceItem {
   snippet: string;
   /** Fetched passage shown in the evidence drawer. Capped server-side. */
   excerpt?: string;
+  kind?: SourceKind;
+  provider?: string;
 }
 
 export interface VerifiedSource extends SourceItem {
@@ -34,6 +52,7 @@ export interface PasteClaim {
   text: string;
   checkable: boolean;
   citations: number[];
+  checkOverride?: ClaimCheck;
 }
 
 export interface AskRequestBody {
@@ -80,6 +99,9 @@ export interface ModelsConfigResponse {
   hasLlamaKey: boolean;
   /** Server-side Tavily search key (env). User BYO Tavily key is separate. */
   hasTavilyKey: boolean;
+  hasSerperKey?: boolean;
+  hasBraveKey?: boolean;
+  searchProviders?: string[];
   defaultModel: string;
   models: ModelOption[];
 }
@@ -103,6 +125,8 @@ export interface Turn {
   claims?: PasteClaim[];
   /** Honest pipeline note, for example a Deep second search pass. */
   statusNote?: string;
+  searchStatus?: SearchStatus;
+  checkOverrides?: Record<string, ClaimCheck>;
   claimsCapped?: boolean;
   status: TurnStatus;
   rewrittenQueries: string[];

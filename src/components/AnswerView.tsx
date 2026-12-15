@@ -12,6 +12,8 @@ import {
 import { parseAuditAnswer, usedSourceIndices, type AuditStep } from '@/lib/audit';
 import { checkClaim, type ClaimCheck, type ClaimStatus } from '@/lib/check';
 import { getDomainLabel, isSafeHttpUrl } from '@/lib/citations';
+import { bestQuote, exactQuoteUrl } from '@/lib/quoteLink';
+import { classifySource } from '@/lib/sourceKind';
 import { MarkdownRenderer } from '@/lib/markdown';
 import type { FeedbackVote, SourceItem, Turn } from '@/lib/types';
 import { FollowUps } from './FollowUps';
@@ -39,7 +41,7 @@ type GutterKind = 'solid' | 'dashed' | 'stop';
 
 function gutterKind(status: ClaimStatus): GutterKind {
   if (status === 'verified') return 'solid';
-  if (status === 'weak' || status === 'not-checkable') return 'dashed';
+  if (status === 'weak' || status === 'scope-breach' || status === 'not-checkable') return 'dashed';
   return 'stop';
 }
 
@@ -60,6 +62,8 @@ function checkBadge(check: ClaimCheck): string {
   }
   if (check.status === 'not-found') return 'No source';
   if (check.status === 'not-checkable') return 'Opinion';
+  if (check.status === 'scope-breach') return 'Scope breach';
+  if (reason.includes('meaning check')) return 'Meaning check';
   if (reason.includes('year')) return 'Date mismatch';
   if (reason.includes('different unit')) return 'Unit mismatch';
   if (reason.includes('number')) return 'Number mismatch';
@@ -255,6 +259,7 @@ function ReceiptCell({
   expanded: boolean;
   searchedQueries: string[];
 }) {
+  const [copiedQuote, setCopiedQuote] = useState<number | null>(null);
   const cited = citations
     .map((n) => sources.find((s) => s.index === n))
     .filter((s): s is SourceItem => Boolean(s));
@@ -303,16 +308,24 @@ function ReceiptCell({
             <p className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11.5px] tabular-nums">
               <span className="font-medium text-[var(--accent)]">[{source.index}]</span>
               <span className="text-[var(--text)]">{getDomainLabel(source.domain)}</span>
+              <span className="border border-[var(--border-strong)] px-1.5 py-0.5 text-[10px] tracking-[0.06em] text-[var(--text-muted)] uppercase">{source.kind ?? classifySource(source.domain, source.url)}</span>
+              {source.provider && <span className="text-[10.5px] text-[var(--text-faint)]">via {source.provider}</span>}
               {isSafeHttpUrl(source.url) && (
                 <a
-                  href={source.url}
+                  href={exactQuoteUrl(source.url, passage, claimText)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--accent)]"
                 >
-                  Open
+                  Open exact quote
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
+              )}
+              {passage && (
+                <button type="button" className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--accent)]"
+                  onClick={async () => { try { await navigator.clipboard.writeText(bestQuote(passage, claimText)); setCopiedQuote(source.index); } catch { /* clipboard unavailable */ } }}>
+                  <Copy className="h-3 w-3" aria-hidden="true" /> {copiedQuote === source.index ? 'Quote copied' : 'Copy quote'}
+                </button>
               )}
             </p>
             <p className="mt-0.5 truncate text-[12px] text-[var(--text-muted)]" title={source.title}>
@@ -592,6 +605,7 @@ function renderDirectText(text: string): React.ReactNode[] {
 interface VerdictCounts {
   verified: number;
   weak: number;
+  scopeBreach: number;
   notFound: number;
   failed: number;
   total: number;
@@ -601,6 +615,7 @@ function countVerdicts(checks: ClaimCheck[]): VerdictCounts {
   return {
     verified: checks.filter((c) => c.status === 'verified').length,
     weak: checks.filter((c) => c.status === 'weak').length,
+    scopeBreach: checks.filter((c) => c.status === 'scope-breach').length,
     notFound: checks.filter((c) => c.status === 'not-found').length,
     failed: checks.filter((c) => c.status === 'contradicted').length,
     total: checks.length,
@@ -624,7 +639,7 @@ function VerdictStrip({
     onDirect
       ? status === 'verified'
         ? 'var(--on-direct-verified)'
-        : status === 'weak'
+        : status === 'weak' || status === 'scope-breach'
           ? 'var(--on-direct-warning)'
           : status === 'not-checkable'
             ? 'var(--direct-muted)'
@@ -677,6 +692,14 @@ function DirectBanner({
             <span className="text-[var(--on-direct-verified)]">{counts.verified} verified</span>
             {' · '}
             <span className="text-[var(--on-direct-warning)]">{counts.weak} weak</span>
+            {counts.scopeBreach > 0 && (
+              <>
+                {' · '}
+                <span className="text-[var(--on-direct-warning)]">
+                  {counts.scopeBreach} scope breach
+                </span>
+              </>
+            )}
             {' · '}
             <span className="text-[var(--on-direct-danger)]">
               {counts.notFound + counts.failed} not found
@@ -691,10 +714,13 @@ function DirectBanner({
           {renderDirectText(direct)}
         </p>
         {counts.total > 0 && (
-          <dl aria-label="Verdict counts" className="grid grid-cols-3 gap-x-6 self-start lg:border-l lg:border-[var(--direct-muted)] lg:pl-6">
+          <dl aria-label="Verdict counts" className={`grid gap-x-6 self-start lg:border-l lg:border-[var(--direct-muted)] lg:pl-6 ${counts.scopeBreach > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
             {[
               { n: counts.verified, label: 'Verified', colour: 'var(--on-direct-verified)' },
               { n: counts.weak, label: 'Weak', colour: 'var(--on-direct-warning)' },
+              ...(counts.scopeBreach > 0
+                ? [{ n: counts.scopeBreach, label: 'Scope breach', colour: 'var(--on-direct-warning)' }]
+                : []),
               { n: counts.notFound + counts.failed, label: 'Not found', colour: 'var(--on-direct-danger)' },
             ].map((item, idx) => (
               <div key={item.label} className="checker-tick" style={{ ['--d' as string]: `${idx * 90}ms` }}>
@@ -730,7 +756,7 @@ function DirectBanner({
                     : 'border-[var(--direct-muted)] text-[var(--direct-text)] hover:border-[var(--direct-text)]'
                 }`}
               >
-                [{index} · {getDomainLabel(source.domain)}]
+                [{index} · {getDomainLabel(source.domain)} · {source.kind ?? classifySource(source.domain, source.url)}]
               </button>
             );
           })}
@@ -1011,6 +1037,14 @@ function WaitingLedger({ turn }: { turn: Turn }) {
                 {turn.statusNote}
               </p>
             )}
+            {turn.searchStatus && (
+              <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--text-muted)]">
+                SEARCH {turn.searchStatus.providersTried.join(' -> ') || turn.searchStatus.provider}
+                {turn.searchStatus.cached ? ' · CACHED' : ''}
+                {turn.searchStatus.retries > 0 ? ` · ${turn.searchStatus.retries} RETRIES` : ''}
+                {turn.searchStatus.route ? ` · ${turn.searchStatus.route.toUpperCase()} ROUTE` : ''}
+              </p>
+            )}
           </div>
           <Gutter status="weak" colour="var(--accent)" />
           <div className="bg-[var(--surface-subtle)] px-4 py-4 font-mono text-[12px] leading-[1.8] text-[var(--text-muted)]">
@@ -1093,8 +1127,8 @@ export function AnswerView({
   const [selectedPasteKey, setSelectedPasteKey] = useState<string | null>(null);
 
   const audit = useMemo(
-    () => parseAuditAnswer(turn.answer, turn.sources),
-    [turn.answer, turn.sources]
+    () => parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {}),
+    [turn.answer, turn.sources, turn.checkOverrides]
   );
   const usedIndices = useMemo(
     () =>
@@ -1116,7 +1150,7 @@ export function AnswerView({
         .map((n) => turn.sources.find((src) => src.index === n))
         .filter((src): src is SourceItem => Boolean(src));
       const check: ClaimCheck = claim.checkable
-        ? checkClaim(claim.text, cited)
+        ? claim.checkOverride ?? checkClaim(claim.text, cited)
         : {
             status: 'not-checkable',
             label: 'Not checkable',
@@ -1270,7 +1304,7 @@ export function AnswerView({
               <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
                 {(() => {
                   const counts = countVerdicts(pasteRows.map((r) => r.check));
-                  return `${counts.verified} verified · ${counts.weak} weak · ${counts.notFound + counts.failed} not found`;
+                  return `${counts.verified} verified · ${counts.weak} weak${counts.scopeBreach > 0 ? ` · ${counts.scopeBreach} scope breach` : ''} · ${counts.notFound + counts.failed} not found`;
                 })()}
               </p>
             </div>
@@ -1534,7 +1568,7 @@ export function AnswerView({
               {turn.filters?.pastYear ? ' · past year' : ''}
             </p>
           </div>
-          {(turn.filters?.pastYear || turn.statusNote) && (
+          {(turn.filters?.pastYear || turn.statusNote || turn.searchStatus) && (
             <div className="space-y-1 border-b border-[var(--border)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
               {turn.filters?.pastYear && (
                 <p>
@@ -1542,7 +1576,8 @@ export function AnswerView({
                   DuckDuckGo fallback, date filtering is limited.
                 </p>
               )}
-              {turn.statusNote && <p>{turn.statusNote}</p>}
+              {turn.searchStatus && <p className="font-mono text-[11.5px]">Search: {turn.searchStatus.providersTried.join(' -> ') || turn.searchStatus.provider}{turn.searchStatus.cached ? ' · cached' : ''}{turn.searchStatus.retries > 0 ? ` · ${turn.searchStatus.retries} retries` : ''}{turn.searchStatus.route ? ` · ${turn.searchStatus.route} route` : ''} · {turn.searchStatus.candidates} candidates · {turn.searchStatus.verified} verified</p>}
+              {turn.statusNote && !turn.searchStatus && <p>{turn.statusNote}</p>}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-1.5 px-4 py-3">

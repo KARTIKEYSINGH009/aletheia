@@ -64,16 +64,16 @@ function citationsIn(text: string, sources: SourceItem[]): number[] {
   );
 }
 
-function makeStep(raw: string, sources: SourceItem[]): AuditStep | null {
+function makeStep(raw: string, sources: SourceItem[], overrides: Record<string, ClaimCheck> = {}): AuditStep | null {
   const citations = citationsIn(raw, sources);
   const text = stripCitationMarkers(raw);
   if (!text) return null;
-  const check = checkClaim(text, citedSources(citations, sources));
+  const check = overrides[text] ?? checkClaim(text, citedSources(citations, sources));
   return { text, citations, verified: check.status === 'verified', check };
 }
 
 /** Split a steps section into numbered/bulleted steps, keeping continuations. */
-function splitSteps(section: string, sources: SourceItem[]): AuditStep[] {
+function splitSteps(section: string, sources: SourceItem[], overrides: Record<string, ClaimCheck> = {}): AuditStep[] {
   const lines = section.split('\n');
   const chunks: string[] = [];
   let current: string[] = [];
@@ -108,7 +108,7 @@ function splitSteps(section: string, sources: SourceItem[]): AuditStep[] {
           .filter(Boolean);
 
   return rawChunks
-    .map((chunk) => makeStep(chunk, sources))
+    .map((chunk) => makeStep(chunk, sources, overrides))
     .filter((s): s is AuditStep => s !== null);
 }
 
@@ -118,7 +118,7 @@ function splitSteps(section: string, sources: SourceItem[]): AuditStep[] {
  * Direct Answer and the rest becomes steps. Partial streamed text and old
  * saved threads render the same way, never blank.
  */
-export function parseAuditAnswer(markdown: string, sources: SourceItem[]): AuditAnswer {
+export function parseAuditAnswer(markdown: string, sources: SourceItem[], overrides: Record<string, ClaimCheck> = {}): AuditAnswer {
   const empty: AuditAnswer = {
     premise: null,
     premiseCitations: [],
@@ -171,11 +171,11 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
     const restText = rest.join('\n\n');
     const steps =
       rest.length > 0
-        ? splitSteps(restText, sources)
+        ? splitSteps(restText, sources, overrides)
         : [];
     // A single list-only answer: keep it all as steps, no fake direct block.
     if (/^\s*([-*+]|\d{1,3}[.)])\s+/.test(first) && rest.length === 0) {
-      return { ...empty, steps: splitSteps(text, sources) };
+      return { ...empty, steps: splitSteps(text, sources, overrides) };
     }
     const directText = stripCitationMarkers(first.replace(/^#{1,4}\s+/, ''));
     const directCitations = citationsIn(first, sources);
@@ -183,7 +183,7 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
       ...empty,
       direct: directText,
       directCitations,
-      directCheck: checkClaim(directText, citedSources(directCitations, sources)),
+      directCheck: overrides[directText] ?? checkClaim(directText, citedSources(directCitations, sources)),
       steps,
       structured: false,
     };
@@ -219,18 +219,18 @@ export function parseAuditAnswer(markdown: string, sources: SourceItem[]): Audit
     premise: premiseText,
     premiseCitations,
     premiseCheck: premiseText
-      ? checkClaim(premiseText, citedSources(premiseCitations, sources))
+      ? overrides[premiseText] ?? checkClaim(premiseText, citedSources(premiseCitations, sources))
       : null,
     direct: directText,
     directCitations,
     directCheck: directText
-      ? checkClaim(directText, citedSources(directCitations, sources))
+      ? overrides[directText] ?? checkClaim(directText, citedSources(directCitations, sources))
       : null,
-    steps: stepsRaw ? splitSteps(stepsRaw, sources) : [],
+    steps: stepsRaw ? splitSteps(stepsRaw, sources, overrides) : [],
     change: changeText,
     changeCitations: changeText ? changeCitations : [],
     changeCheck: changeText
-      ? checkClaim(changeText, citedSources(changeCitations, sources))
+      ? overrides[changeText] ?? checkClaim(changeText, citedSources(changeCitations, sources))
       : null,
     structured: true,
   };

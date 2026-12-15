@@ -1,3 +1,4 @@
+import { CLAIM_STATUS_LABELS, type ClaimCheck } from './check.ts';
 import type {
   Depth,
   HistoryMessage,
@@ -168,6 +169,15 @@ export function getModelsConfig(): ModelsConfigResponse {
     hasAnthropicKey,
     hasLlamaKey,
     hasTavilyKey,
+    hasSerperKey: Boolean(process.env.SERPER_API_KEY?.trim()),
+    hasBraveKey: Boolean(process.env.BRAVE_API_KEY?.trim()),
+    searchProviders: [
+      ...(hasTavilyKey ? ['Tavily (server)'] : []),
+      ...(process.env.SERPER_API_KEY?.trim() ? ['Serper (server)'] : []),
+      ...(process.env.BRAVE_API_KEY?.trim() ? ['Brave (server)'] : []),
+      'Crossref/OpenAlex/PubMed/arXiv when relevant',
+      'DuckDuckGo fallback',
+    ],
     defaultModel,
     models,
   };
@@ -454,6 +464,62 @@ async function chatCompleteJson(
       return attempt(fallback);
     }
     throw err;
+  }
+}
+
+
+export interface EntailmentItem {
+  claim: string;
+  passage: string;
+  check: ClaimCheck;
+}
+
+/**
+ * Meaning gate for borderline claims. Deterministic checks run first.
+ * The model may downgrade a Verified claim, or upgrade a Weak paraphrase
+ * only when overlap is already decent. No provider means no override:
+ * borderline stays Weak, never silently Verified.
+ */
+export async function judgeEntailment(
+  provider: ResolvedProvider | null,
+  items: EntailmentItem[]
+): Promise<Record<string, ClaimCheck>> {
+  if (!provider || items.length === 0) return {};
+  const batch = items.slice(0, 8);
+  const prompt = [
+    'Judge whether each PASSAGE supports the CLAIM exactly as written.',
+    'Verdicts: supports, weak, contradicts, scope-breach.',
+    'scope-breach means passage is narrower in place, population, time, condition, or denominator than claim.',
+    'Return only a JSON array: [{"i":0,"verdict":"supports","reason":"short plain reason"}]',
+    '',
+    ...batch.map((item, i) => `ITEM ${i}\nCLAIM: ${item.claim}\nPASSAGE: ${item.passage.slice(0, 900)}`),
+  ].join('\n');
+  try {
+    const raw = await chatCompleteJson(provider, [
+      { role: 'system', content: 'You are a strict entailment judge. When unsure, choose weak. Never use outside knowledge.' },
+      { role: 'user', content: prompt },
+    ], 700);
+    const jsonText = raw.match(/\[[\s\S]*\]/)?.[0] ?? '[]';
+    const parsed = JSON.parse(jsonText) as Array<{ i?: number; verdict?: string; reason?: string }>;
+    const out: Record<string, ClaimCheck> = {};
+    for (const row of parsed) {
+      const item = typeof row.i === 'number' ? batch[row.i] : undefined;
+      if (!item) continue;
+      const verdict = row.verdict;
+      const reason = `Meaning check: ${(row.reason ?? 'passage does not fully support the claim').slice(0, 180)}`;
+      if (item.check.status === 'verified' && verdict !== 'supports') {
+        const status = verdict === 'scope-breach' ? 'scope-breach' : verdict === 'contradicts' ? 'contradicted' : 'weak';
+        out[item.claim] = { status, label: CLAIM_STATUS_LABELS[status], reason, overlap: item.check.overlap };
+      } else if (item.check.status === 'weak' && verdict === 'supports' && item.check.overlap >= 0.35) {
+        out[item.claim] = { status: 'verified', label: CLAIM_STATUS_LABELS.verified, reason, overlap: item.check.overlap };
+      } else if (item.check.status === 'weak' && (verdict === 'scope-breach' || verdict === 'contradicts')) {
+        const status = verdict === 'scope-breach' ? 'scope-breach' : 'contradicted';
+        out[item.claim] = { status, label: CLAIM_STATUS_LABELS[status], reason, overlap: item.check.overlap };
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 

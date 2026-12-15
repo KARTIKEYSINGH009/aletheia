@@ -45,3 +45,11 @@ Built by Kartikey Singh.
    key from console.groq.com/keys. `GROQ_MODEL` is `openai/gpt-oss-20b`.
    Other provider and search keys are optional.
 3. Run the app: `npm run dev`
+
+## Search and checking
+
+Search order: primary-source APIs when relevant (Crossref, OpenAlex, PubMed, arXiv), Tavily (visitor key first, then server `TAVILY_API_KEY`), Serper, Brave, then DuckDuckGo fallback. Providers retry on temporary failures, results are cached briefly, and each answer shows the search chain used. Finance and official questions prefer SEC and official domains through search ranking; there is no keyless SEC full-text integration yet.
+
+Checking order: deterministic numbers, years, units, names, terms, negation, and scope guard (place, population, time, condition, denominator), then a meaning gate on borderline claims when a model key is available. Without a model, borderline claims stay Weak.
+
+Checker eval: `node --experimental-strip-types scripts/eval-checker.mjs` runs 200 labelled synthetic cases and prints citation recall, precision, and false-Verified rate. The Proof section shows the same computed numbers and labels the set synthetic.

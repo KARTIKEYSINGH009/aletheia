@@ -1,11 +1,42 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import type { Depth, SearchFilters, VerifiedSource } from './types';
+import type { Depth, SearchFilters, SearchStatus, VerifiedSource } from './types';
+import { classifySource, detectPrimaryRoute, primaryDomainsForRoute, sourceKindRank } from './sourceKind.ts';
 
 interface CandidateResult {
   url: string;
   title: string;
   snippet: string;
+  provider?: string;
+}
+
+interface SearchRun {
+  providersTried: string[];
+  retries: number;
+  cached: boolean;
+}
+
+const candidateCache = new Map<string, { at: number; items: CandidateResult[] }>();
+const verifiedCache = new Map<string, { at: number; item: Omit<VerifiedSource, 'index'> }>();
+const CANDIDATE_CACHE_MS = Number(process.env.SEARCH_CACHE_TTL_MS || 10 * 60_000);
+const VERIFIED_CACHE_MS = 30 * 60_000;
+
+function cacheKey(parts: unknown[]): string { return JSON.stringify(parts); }
+function sleep(ms: number) { return new Promise((r) => setTimeout(r, ms)); }
+
+async function fetchWithRetry(url: string, init: RequestInit, run: SearchRun, timeoutMs = 7000): Promise<Response | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if (res.ok) return res;
+      if (![408, 425, 429, 500, 502, 503, 504].includes(res.status) || attempt === 2) return res;
+    } catch {
+      if (attempt === 2) return null;
+    }
+    run.retries += 1;
+    await sleep(250 * (attempt + 1) * (attempt + 1));
+  }
+  return null;
 }
 
 const USER_AGENT =
@@ -33,15 +64,7 @@ const DEPTH_LIMITS: Record<Depth, { maxSources: number; maxQueries: number; cand
 
 /** Official-domain test used for the Official sources only filter. */
 export function isOfficialDomain(domain: string): boolean {
-  const d = domain.toLowerCase().replace(/^www\./, '');
-  return (
-    /(^|\.)(gov|edu|mil|int)(\.[a-z]{2})?$/.test(d) ||
-    /\.gov\.[a-z]{2}$/.test(d) ||
-    /\.ac\.[a-z]{2}$/.test(d) ||
-    d.endsWith('.europa.eu') ||
-    d.endsWith('.who.int') ||
-    d.endsWith('.un.org')
-  );
+  return classifySource(domain) === 'Official' || classifySource(domain) === 'Primary' && /(^|\.)(gov|edu|mil|int)(\.[a-z]{2})?$/.test(domain.toLowerCase().replace(/^www\./, ''));
 }
 
 const OFFICIAL_TAVILY_DOMAINS = [
@@ -406,142 +429,151 @@ async function searchDuckDuckGoHtml(query: string): Promise<CandidateResult[]> {
   return parseDuckDuckGoHtml(html);
 }
 
-async function searchOptionalKeyedProviders(
-  query: string,
-  byoTavilyKey?: string,
-  options: SearchOptions = {}
-): Promise<CandidateResult[]> {
-  // The user's own Tavily key takes precedence over the server env key.
-  // Never logged, never stored; used for this request only.
+async function searchTavily(query: string, byoTavilyKey: string | undefined, options: SearchOptions, run: SearchRun, routeDomains: string[]): Promise<CandidateResult[]> {
   const tavilyKey = byoTavilyKey?.trim() || process.env.TAVILY_API_KEY?.trim();
-  if (tavilyKey) {
-    try {
-      const res = await fetch('https://api.tavily.com/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          api_key: tavilyKey,
-          query,
-          search_depth: options.depth === 'deep' ? 'advanced' : 'basic',
-          max_results: options.depth === 'quick' ? 5 : 8,
-          ...(options.filters?.officialOnly
-            ? { include_domains: OFFICIAL_TAVILY_DOMAINS }
-            : {}),
-          ...(options.filters?.pastYear ? { time_range: 'year' } : {}),
-        }),
-        signal: AbortSignal.timeout(7000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          results?: Array<{ url?: string; title?: string; content?: string }>;
-        };
-        const items = (data.results ?? [])
-          .filter((r) => typeof r.url === 'string')
-          .map((r) => ({
-            url: r.url as string,
-            title: r.title ?? (r.url as string),
-            snippet: r.content ?? '',
-          }));
-        if (items.length > 0) return items;
+  if (!tavilyKey) return [];
+  run.providersTried.push(byoTavilyKey?.trim() ? 'Tavily (your key)' : 'Tavily (server)');
+  const includeDomains = options.filters?.officialOnly
+    ? OFFICIAL_TAVILY_DOMAINS
+    : routeDomains.length > 0 && options.depth !== 'quick'
+      ? undefined
+      : undefined;
+  const res = await fetchWithRetry('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      api_key: tavilyKey,
+      query: routeDomains.length > 0 ? `${query} (${routeDomains.slice(0, 3).map((d) => `site:${d.replace('*.', '')}`).join(' OR ')})` : query,
+      search_depth: options.depth === 'deep' ? 'advanced' : 'basic',
+      max_results: options.depth === 'quick' ? 5 : 8,
+      ...(includeDomains ? { include_domains: includeDomains } : {}),
+      ...(options.filters?.pastYear ? { time_range: 'year' } : {}),
+    }),
+  }, run);
+  if (!res?.ok) return [];
+  const data = (await res.json().catch(() => null)) as { results?: Array<{ url?: string; title?: string; content?: string }> } | null;
+  return (data?.results ?? []).filter((r) => typeof r.url === 'string').map((r) => ({
+    url: r.url as string, title: r.title ?? (r.url as string), snippet: r.content ?? '', provider: 'Tavily',
+  }));
+}
+
+async function searchSerper(query: string, run: SearchRun): Promise<CandidateResult[]> {
+  const key = process.env.SERPER_API_KEY?.trim();
+  if (!key) return [];
+  run.providersTried.push('Serper (server)');
+  const res = await fetchWithRetry('https://google.serper.dev/search', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-KEY': key },
+    body: JSON.stringify({ q: query, num: 8 }),
+  }, run);
+  if (!res?.ok) return [];
+  const data = (await res.json().catch(() => null)) as { organic?: Array<{ link?: string; title?: string; snippet?: string }> } | null;
+  return (data?.organic ?? []).filter((r) => typeof r.link === 'string').map((r) => ({
+    url: r.link as string, title: r.title ?? (r.link as string), snippet: r.snippet ?? '', provider: 'Serper',
+  }));
+}
+
+async function searchBrave(query: string, run: SearchRun): Promise<CandidateResult[]> {
+  const key = process.env.BRAVE_API_KEY?.trim();
+  if (!key) return [];
+  run.providersTried.push('Brave (server)');
+  const res = await fetchWithRetry(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=8`, {
+    headers: { Accept: 'application/json', 'X-Subscription-Token': key },
+  }, run);
+  if (!res?.ok) return [];
+  const data = (await res.json().catch(() => null)) as { web?: { results?: Array<{ url?: string; title?: string; description?: string }> } } | null;
+  return (data?.web?.results ?? []).filter((r) => typeof r.url === 'string').map((r) => ({
+    url: r.url as string, title: r.title ?? (r.url as string), snippet: r.description ?? '', provider: 'Brave',
+  }));
+}
+
+/** Keyless primary-source APIs. Each fails soft to the general chain. */
+async function searchPrimaryApis(query: string, run: SearchRun): Promise<CandidateResult[]> {
+  const route = detectPrimaryRoute(query);
+  if (!route || route === 'official' || route === 'finance') return [];
+  const out: CandidateResult[] = [];
+  const q = encodeURIComponent(query.slice(0, 220));
+  if (route === 'academic' || route === 'medical') {
+    run.providersTried.push('Crossref', 'OpenAlex');
+    const [crossref, openalex] = await Promise.all([
+      fetchWithRetry(`https://api.crossref.org/works?query.bibliographic=${q}&rows=4&select=DOI,title,abstract,URL,publisher`, { headers: { Accept: 'application/json' } }, run),
+      fetchWithRetry(`https://api.openalex.org/works?search=${q}&per-page=4`, { headers: { Accept: 'application/json' } }, run),
+    ]);
+    if (crossref?.ok) {
+      const data = (await crossref.json().catch(() => null)) as { message?: { items?: Array<{ DOI?: string; title?: string[]; abstract?: string; URL?: string }> } } | null;
+      for (const item of data?.message?.items ?? []) {
+        const url = item.URL || (item.DOI ? `https://doi.org/${item.DOI}` : '');
+        if (url) out.push({ url, title: item.title?.[0] ?? url, snippet: stripTags(item.abstract ?? ''), provider: 'Crossref' });
       }
-    } catch {
-      // Fall through to DuckDuckGo Lite
+    }
+    if (openalex?.ok) {
+      const data = (await openalex.json().catch(() => null)) as { results?: Array<{ id?: string; display_name?: string; doi?: string }> } | null;
+      for (const item of data?.results ?? []) {
+        const url = item.doi || item.id || '';
+        if (url) out.push({ url, title: item.display_name ?? url, snippet: '', provider: 'OpenAlex' });
+      }
     }
   }
-
-  if (options.filters?.officialOnly || options.filters?.pastYear) {
-    // Serper/Brave calls here cannot honour the filters. Fall through to
-    // DuckDuckGo, where official domains are filtered in code and the
-    // date limit is stated honestly in the UI.
-    return [];
-  }
-
-  const serperKey = process.env.SERPER_API_KEY?.trim();
-  if (serperKey) {
-    try {
-      const res = await fetch('https://google.serper.dev/search', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-KEY': serperKey,
-        },
-        body: JSON.stringify({ q: query, num: 8 }),
-        signal: AbortSignal.timeout(7000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          organic?: Array<{ link?: string; title?: string; snippet?: string }>;
-        };
-        const items = (data.organic ?? [])
-          .filter((r) => typeof r.link === 'string')
-          .map((r) => ({
-            url: r.link as string,
-            title: r.title ?? (r.link as string),
-            snippet: r.snippet ?? '',
-          }));
-        if (items.length > 0) return items;
+  if (route === 'medical') {
+    run.providersTried.push('PubMed');
+    const search = await fetchWithRetry(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${q}&retmax=4&retmode=json`, {}, run);
+    if (search?.ok) {
+      const data = (await search.json().catch(() => null)) as { esearchresult?: { idlist?: string[] } } | null;
+      for (const id of data?.esearchresult?.idlist ?? []) {
+        out.push({ url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`, title: `PubMed record ${id}`, snippet: '', provider: 'PubMed' });
       }
-    } catch {
-      // Fall through to DuckDuckGo Lite
     }
   }
-
-  const braveKey = process.env.BRAVE_API_KEY?.trim();
-  if (braveKey) {
-    try {
-      const res = await fetch(
-        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=8`,
-        {
-          headers: {
-            Accept: 'application/json',
-            'X-Subscription-Token': braveKey,
-          },
-          signal: AbortSignal.timeout(7000),
-        }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as {
-          web?: { results?: Array<{ url?: string; title?: string; description?: string }> };
-        };
-        const items = (data.web?.results ?? [])
-          .filter((r) => typeof r.url === 'string')
-          .map((r) => ({
-            url: r.url as string,
-            title: r.title ?? (r.url as string),
-            snippet: r.description ?? '',
-          }));
-        if (items.length > 0) return items;
+  if (route === 'academic') {
+    run.providersTried.push('arXiv');
+    const res = await fetchWithRetry(`https://export.arxiv.org/api/query?search_query=all:${q}&start=0&max_results=4`, {}, run);
+    if (res?.ok) {
+      const xml = await res.text().catch(() => '');
+      for (const entry of xml.split('<entry>').slice(1)) {
+        const id = entry.match(/<id>([^<]+)<\/id>/)?.[1]?.trim();
+        const title = stripTags(entry.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '');
+        const summary = stripTags(entry.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] ?? '');
+        if (id) out.push({ url: id, title: title || id, snippet: summary, provider: 'arXiv' });
       }
-    } catch {
-      // Fall through to DuckDuckGo Lite
     }
   }
-
-  return [];
+  return out;
 }
 
 async function searchSingleQuery(
   query: string,
-  byoTavilyKey?: string,
-  options: SearchOptions = {}
+  byoTavilyKey: string | undefined,
+  options: SearchOptions,
+  run: SearchRun
 ): Promise<CandidateResult[]> {
-  const keyed = await searchOptionalKeyedProviders(query, byoTavilyKey, options);
-  if (keyed.length > 0) return keyed;
+  const route = detectPrimaryRoute(query);
+  const routeDomains = primaryDomainsForRoute(route);
+  const key = cacheKey([query.toLowerCase(), options.depth, options.filters, Boolean(byoTavilyKey?.trim()), route]);
+  const hit = candidateCache.get(key);
+  if (hit && Date.now() - hit.at < CANDIDATE_CACHE_MS) {
+    run.cached = true;
+    if (!run.providersTried.includes('Cache')) run.providersTried.push('Cache');
+    return hit.items;
+  }
 
-  // Primary: DuckDuckGo Lite first (HTML returned 202 blocks in live tests)
-  const lite = await searchDuckDuckGoLite(query);
-  if (lite.length > 0) return lite;
-
-  // Secondary: DuckDuckGo HTML fallback
-  const html = await searchDuckDuckGoHtml(query);
-  if (html.length > 0) return html;
-
-  // No fallback to Wikipedia / arXiv / Hacker News indexes.
-  // Those returned irrelevant sources for factual questions
-  // (for example BLEVE and liquid helium for liquid nitrogen),
-  // which breaks strict grounding. Return no sources instead,
-  // and the API layer emits an explicit unsourced warning.
-  return [];
+  const primary = await searchPrimaryApis(query, run);
+  let general = await searchTavily(query, byoTavilyKey, options, run, routeDomains);
+  if (general.length === 0 && !options.filters?.officialOnly && !options.filters?.pastYear) {
+    general = await searchSerper(query, run);
+  }
+  if (general.length === 0 && !options.filters?.officialOnly && !options.filters?.pastYear) {
+    general = await searchBrave(query, run);
+  }
+  if (general.length === 0) {
+    run.providersTried.push('DuckDuckGo Lite');
+    general = (await searchDuckDuckGoLite(query)).map((r) => ({ ...r, provider: 'DuckDuckGo' }));
+  }
+  if (general.length === 0) {
+    run.providersTried.push('DuckDuckGo HTML');
+    general = (await searchDuckDuckGoHtml(query)).map((r) => ({ ...r, provider: 'DuckDuckGo' }));
+  }
+  const items = [...primary, ...general];
+  if (items.length > 0) candidateCache.set(key, { at: Date.now(), items });
+  return items;
 }
 
 function normalizeUrlForDedup(rawUrl: string): string {
@@ -611,6 +643,8 @@ function isBlockedOrEmptyPage(title: string, text: string): boolean {
 }
 
 async function verifyCandidate(candidate: CandidateResult): Promise<Omit<VerifiedSource, 'index'> | null> {
+  const cached = verifiedCache.get(normalizeUrlForDedup(candidate.url));
+  if (cached && Date.now() - cached.at < VERIFIED_CACHE_MS) return cached.item;
   const fetched = await safeFetchPublic(candidate.url, { method: 'GET' }, FETCH_TIMEOUT_MS);
   if (!fetched) return null;
 
@@ -646,6 +680,8 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
       title: candidate.title || domain,
       snippet: (candidate.snippet || plain).slice(0, 240).trim(),
       excerpt: plain.slice(0, 1400),
+      kind: classifySource(domain, finalUrl),
+      provider: candidate.provider,
     };
   }
 
@@ -676,14 +712,28 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
     title: finalTitle,
     snippet,
     excerpt: excerpt || snippet,
+    kind: classifySource(domain, finalUrl),
+    provider: candidate.provider,
   };
 }
 
-export async function searchAndVerifySources(
+export async function searchAndVerifySourcesWithStatus(
   queries: string[],
   byoTavilyKey?: string,
   options: SearchOptions = {}
-): Promise<VerifiedSource[]> {
+): Promise<{ sources: VerifiedSource[]; status: SearchStatus }> {
+  const run: SearchRun = { providersTried: [], retries: 0, cached: false };
+  const route = queries.map((q) => detectPrimaryRoute(q)).find(Boolean) ?? null;
+  const makeStatus = (candidates: number, verified: number, sources: VerifiedSource[] = []): SearchStatus => ({
+    provider: sources[0]?.provider ?? run.providersTried[run.providersTried.length - 1] ?? 'None',
+    providersTried: Array.from(new Set(run.providersTried)),
+    cached: run.cached,
+    retries: run.retries,
+    candidates,
+    verified,
+    route,
+    note: verified > 0 ? `Search: ${Array.from(new Set(run.providersTried)).join(' -> ') || 'cache'}${run.cached ? ' (cached)' : ''}. ${verified} verified source${verified === 1 ? '' : 's'}${route ? `, ${route} route` : ''}.` : `Search found no verified sources via ${Array.from(new Set(run.providersTried)).join(' -> ') || 'no provider'}.`,
+  });
   const limits = DEPTH_LIMITS[options.depth ?? 'checked'];
   const maxSources = Math.min(
     options.maxSources ?? limits.maxSources,
@@ -693,11 +743,11 @@ export async function searchAndVerifySources(
     new Set(queries.map((q) => q.trim()).filter((q) => q.length > 0))
   ).slice(0, options.maxQueries ?? limits.maxQueries);
 
-  if (uniqueQueries.length === 0) return [];
+  if (uniqueQueries.length === 0) return { sources: [], status: makeStatus(0, 0) };
 
   // Run search queries in parallel
   const rawResultLists = await Promise.all(
-    uniqueQueries.map((q) => searchSingleQuery(q, byoTavilyKey, options))
+    uniqueQueries.map((q) => searchSingleQuery(q, byoTavilyKey, options, run))
   );
 
   // Interleave results across queries so all rewritten perspectives get fair rank
@@ -708,6 +758,12 @@ export async function searchAndVerifySources(
       if (list[i]) interleaved.push(list[i]);
     }
   }
+
+  interleaved.sort((a, b) => {
+    const da = (() => { try { return new URL(a.url).hostname; } catch { return ''; } })();
+    const db = (() => { try { return new URL(b.url).hostname; } catch { return ''; } })();
+    return sourceKindRank(classifySource(db, b.url)) - sourceKindRank(classifySource(da, a.url));
+  });
 
   // Deduplicate by normalized URL and cap at 2 candidates per domain for source diversity
   const seenUrls = new Set<string>();
@@ -761,7 +817,7 @@ export async function searchAndVerifySources(
     if (candidates.length >= limits.candidates) break;
   }
 
-  if (candidates.length === 0) return [];
+  if (candidates.length === 0) return { sources: [], status: makeStatus(0, 0) };
 
   // Verify candidate URLs live with bounded concurrency (batch of 6)
   const verified: Omit<VerifiedSource, 'index'>[] = [];
@@ -778,13 +834,25 @@ export async function searchAndVerifySources(
       if (seenFinalUrls.has(normFinal)) continue;
       seenFinalUrls.add(normFinal);
       if (options.filters?.officialOnly && !isOfficialDomain(item.domain)) continue;
+      verifiedCache.set(normalizeUrlForDedup(item.url), { at: Date.now(), item });
       verified.push(item);
       if (verified.length >= maxSources) break;
     }
   }
 
-  return verified.map((item, idx) => ({
-    index: idx + 1,
-    ...item,
-  }));
+  const sources = verified.map((item, idx) => ({ index: idx + 1, ...item }));
+  return { sources, status: makeStatus(candidates.length, sources.length, sources) };
+}
+
+export async function searchAndVerifySources(queries: string[], byoTavilyKey?: string, options: SearchOptions = {}): Promise<VerifiedSource[]> {
+  return (await searchAndVerifySourcesWithStatus(queries, byoTavilyKey, options)).sources;
+}
+
+export function configuredSearchProviders(): string[] {
+  const providers: string[] = [];
+  if (process.env.TAVILY_API_KEY?.trim()) providers.push('Tavily (server)');
+  if (process.env.SERPER_API_KEY?.trim()) providers.push('Serper (server)');
+  if (process.env.BRAVE_API_KEY?.trim()) providers.push('Brave (server)');
+  providers.push('Crossref/OpenAlex/PubMed/arXiv when relevant', 'DuckDuckGo fallback');
+  return providers;
 }

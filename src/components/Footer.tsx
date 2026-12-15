@@ -16,7 +16,8 @@ export function Footer() {
             admits what it cannot verify.
           </p>
           <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-faint)]">
-            Runs on your own API keys. No keys are stored on the server.
+            Ready by default on a shared key. Your own key is optional and
+            is never stored on the server.
           </p>
         </div>
 
