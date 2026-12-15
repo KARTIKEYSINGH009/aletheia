@@ -25,6 +25,8 @@ const FEMALE_VOICES: Array<[RegExp, number]> = [
   [/microsoft ana/i, 92],
   [/microsoft emma/i, 90],
   [/microsoft ava/i, 90],
+  [/microsoft sonia/i, 92],
+  [/microsoft libby/i, 90],
   [/google uk english female/i, 88],
   [/google us english/i, 84],
   [/microsoft zira/i, 82],
@@ -37,8 +39,6 @@ const FEMALE_VOICES: Array<[RegExp, number]> = [
   [/priya/i, 72],
   [/heera/i, 70],
   [/kalpana/i, 70],
-  [/microsoft sonia/i, 78],
-  [/microsoft libby/i, 76],
   [/microsoft maisie/i, 76],
   [/microsoft neerja/i, 76],
   [/female/i, 60],
@@ -96,9 +96,10 @@ export function pickVoice<T extends VoiceLike>(voices: T[], savedName?: string |
   return rankFemaleVoices(voices)[0] ?? null;
 }
 
-/** Cute but natural: a touch higher and slower than default. */
-export const VOICE_PITCH = 1.08;
-export const VOICE_RATE = 0.96;
+/** Mellow preset: warmer, lower and slower, smooth like late-evening jazz. Original tuning, not a copy of any other voice. */
+export const VOICE_PRESET_NAME = 'Mellow';
+export const VOICE_PITCH = 0.95;
+export const VOICE_RATE = 0.92;
 
 /**
  * Natural pauses: split into sentences so the engine breathes
@@ -113,4 +114,4 @@ export function speechChunks(text: string): string[] {
 }
 
 export const VOICE_PREVIEW_LINE =
-  "Hi, I am Aletheia. Ask me anything factual, and I will check every claim for you.";
+  "Hi, I am Aletheia. Take your time. Ask me anything, and I will check it gently, claim by claim.";

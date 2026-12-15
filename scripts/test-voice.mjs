@@ -38,8 +38,8 @@ ok('empty voice list gives null', pickVoice([]) === null);
 ok('robotic engine scores out', scoreVoice(v('eSpeak female')) < 0);
 ok('Indian English female boosted', scoreVoice(v('Microsoft Neerja Online (Natural) - English (India)', 'en-IN')) > scoreVoice(v('Microsoft Zira')));
 
-ok('pitch slightly higher', VOICE_PITCH === 1.08);
-ok('rate slightly slower', VOICE_RATE === 0.96);
+ok('mellow pitch lower', VOICE_PITCH === 0.95);
+ok('mellow rate slower', VOICE_RATE === 0.92);
 ok('sentences split for pauses', speechChunks('One claim. Another claim! Really? Yes.').length === 4);
 ok('single sentence stays one chunk', speechChunks('Just this').length === 1);
 ok('empty text no chunks', speechChunks('   ').length === 0);

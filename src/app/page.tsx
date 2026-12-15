@@ -1757,7 +1757,7 @@ export default function HomePage() {
                       onChange={(e) => chooseVoice(e.target.value)}
                       className="voice-select min-h-[40px] min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[13.5px] text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                     >
-                      <option value="">Best female voice{chosenVoice && !savedVoiceName ? ` (${chosenVoice.name})` : ''}</option>
+                      <option value="">Mellow (best female voice){chosenVoice && !savedVoiceName ? ` (${chosenVoice.name})` : ''}</option>
                       {femaleVoices.map((voice) => (
                         <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
                           {voice.name} · {voice.lang}
@@ -1774,7 +1774,7 @@ export default function HomePage() {
                     </button>
                   </div>
                   <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
-                    {chosenVoice ? `Speaking as ${chosenVoice.name}.` : 'Best female voice in this browser.'} Picking one previews her voice and saves it.
+                    {chosenVoice ? `Speaking as ${chosenVoice.name}.` : 'Mellow voice in this browser.'} Picking one previews her voice and saves it.
                   </p>
                 </>
               ) : (
