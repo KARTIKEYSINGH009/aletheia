@@ -3,8 +3,8 @@ import { parseAuditAnswer } from '@/lib/audit';
 import { checkClaim, claimSourceScore } from '@/lib/check';
 import {
   buildExtractiveAnswer,
+  classifyIntentWithModel,
   generateChatReply,
-  generateFollowups,
   judgeEntailment,
   MAX_PASTE_CLAIMS,
   resolveProvider,
@@ -131,8 +131,7 @@ export async function POST(request: NextRequest) {
       : '';
 
   const byoCloudflareAccountId = typeof body.byoCloudflareAccountId === 'string' ? body.byoCloudflareAccountId.trim().slice(0, 128) : '';
-  const intentResult = classifyIntent(query, kind);
-  const intent = intentResult.intent;
+  let intentResult = classifyIntent(query, kind);
   let provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey, { cloudflareAccountId: byoCloudflareAccountId });
 
   // Server free provider stack powers visitors with no own key.
@@ -142,7 +141,7 @@ export async function POST(request: NextRequest) {
     const check = checkServerKeyUse({
       ip: clientIp(request),
       kind,
-      depth: intent === 'research' ? depth : 'checked',
+      depth: intentResult.intent === 'research' ? depth : 'checked',
       queryLength: query.length,
     });
     if (!check.ok) {
@@ -152,6 +151,26 @@ export async function POST(request: NextRequest) {
       );
     }
   }
+
+  // Deterministic rules first. Only a genuinely ambiguous ask pays
+  // for one cheap model classification on the free stack / own key.
+  // Clear chat (including "what can u do") and clear research never do.
+  if (kind === 'ask' && intentResult.needsModel && provider) {
+    intentResult = await classifyIntentWithModel(query, history, provider, intentResult);
+    // A model upgrade to research must not bypass the Deep own-key
+    // gate. The deep branch returns before counters move, so this
+    // second check never double-counts shared usage.
+    if (intentResult.intent === 'research' && depth === 'deep' && !provider.byo) {
+      const deepCheck = checkServerKeyUse({ ip: clientIp(request), kind, depth, queryLength: query.length });
+      if (!deepCheck.ok) {
+        return Response.json(
+          { error: deepCheck.error, code: deepCheck.code, canUseOwnKey: true, status: 'error', sourcesUsed: 0, followups: [] },
+          { status: deepCheck.status }
+        );
+      }
+    }
+  }
+  const intent = intentResult.intent;
 
   // No provider key is not an error: Ask and Paste both finish in clearly labelled extractive mode.
 
@@ -217,7 +236,6 @@ export async function POST(request: NextRequest) {
         const canned = cannedChatReply(query, chatIntent);
         const reply = await generateChatReply(query, history, provider, chatIntent, canned);
         for (let i = 0; i < reply.length; i += 48) send('delta', { text: reply.slice(i, i + 48) });
-        send('followups', { followups: [], sourcesUsed: 0 });
         sendPipeline('done', 'Done. No sources needed for that one.');
         send('done', {
           final: true,
@@ -232,6 +250,7 @@ export async function POST(request: NextRequest) {
       }
 
       async function runAsk() {
+        send('intent', { intent, reason: intentResult.reason, sourcesUsed: 0, followups: [] });
         sendPipeline('rewriting', 'Breaking the question into searchable claims.');
         const rewrittenQueries = await rewriteSearchQueries(query, history, provider);
         const queries = rewrittenQueries.length > 0 ? rewrittenQueries : [query];
@@ -397,14 +416,6 @@ export async function POST(request: NextRequest) {
         }
 
         sourcesUsed = verifiedSources.length;
-        // Guard: no fetched sources (or no answer) means no follow-ups and
-        // nothing for memory to carry. generateFollowups would otherwise
-        // invent deterministic questions for an unsourced run.
-        const followups =
-          sourcesUsed === 0 || !fullAnswer.trim()
-            ? []
-            : await generateFollowups(query, fullAnswer, verifiedSources, provider);
-        send('followups', { followups, sourcesUsed });
         sendPipeline('done', `Finished with ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`);
         send('done', {
           final: true,
@@ -581,7 +592,6 @@ export async function POST(request: NextRequest) {
         ].join('\n');
         sendPipeline('writing', `Writing the claim-by-claim verdict from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
         send('delta', { text: summary });
-        send('followups', { followups: [], sourcesUsed });
         sendPipeline('done', `Finished checking ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} with ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
         send('done', {
           final: true,

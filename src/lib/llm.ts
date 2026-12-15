@@ -1,4 +1,5 @@
 import { CLAIM_STATUS_LABELS, type ClaimCheck } from './check.ts';
+import { ALETHEIA_SELF_KNOWLEDGE, parseModelIntent, type IntentResult } from './intent.ts';
 import type { Depth, HistoryMessage, ModelOption, ModelsConfigResponse, PasteClaim, VerifiedSource } from './types';
 
 const env = (name: string) => process.env[name]?.trim() || '';
@@ -680,87 +681,6 @@ export function buildExtractiveAnswer(query: string, sources: VerifiedSource[]):
   return lines.join('\n');
 }
 
-export function buildDeterministicFollowups(
-  query: string,
-  sources: VerifiedSource[]
-): string[] {
-  const cleanQuery = query.trim().replace(/[?]+$/, '');
-  const lower = cleanQuery.toLowerCase();
-
-  if (lower.includes('compare') || lower.includes(' vs ')) {
-    return [
-      `What are the main performance trade-offs in ${cleanQuery}?`,
-      `When should teams choose one option over the other for production workloads?`,
-      `How do memory usage and concurrency limits compare across these systems?`,
-      `What migration or integration patterns work best between them?`,
-      `Are there recent 2026 benchmarks evaluating both options?`,
-    ];
-  }
-
-  const topDomain = sources[0]?.domain;
-  const secondTitle = sources[1]?.title?.split(/[-|:—]/)[0]?.trim();
-
-  const followups = [
-    `What primary evidence or methodology backs the answer to "${cleanQuery}"?`,
-    `What are the key edge cases or exceptions related to ${cleanQuery}?`,
-    `How has understanding or data on ${cleanQuery} changed recently?`,
-    secondTitle && secondTitle.length > 8 && secondTitle.length < 70
-      ? `How does ${secondTitle} relate to ${cleanQuery}?`
-      : `What practical implications follow from ${cleanQuery}?`,
-    topDomain
-      ? `Are there additional independent sources beyond ${topDomain} confirming these details?`
-      : `What related topics should be examined next?`,
-  ];
-
-  return followups.slice(0, 5);
-}
-
-export async function generateFollowups(
-  query: string,
-  answer: string,
-  sources: VerifiedSource[],
-  provider: ResolvedProvider | null
-): Promise<string[]> {
-  if (!provider || sources.length === 0) {
-    return buildDeterministicFollowups(query, sources);
-  }
-
-  try {
-    const raw = await chatCompleteJson(
-      provider,
-      [
-        {
-          role: 'system',
-          content:
-            'Generate 5 concise, high-value follow-up research questions based on the user question and synthesized answer. Output valid JSON only: {"followups": ["...", "...", "...", "...", "..."]}. No emojis.',
-        },
-        {
-          role: 'user',
-          content: `Original question: ${query}\n\nAnswer summary:\n${answer.slice(0, 1400)}`,
-        },
-      ],
-      280
-    );
-
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      const parsed = JSON.parse(jsonMatch[0]) as { followups?: unknown };
-      if (Array.isArray(parsed.followups)) {
-        const items = parsed.followups
-          .filter((item): item is string => typeof item === 'string' && item.trim().length > 6)
-          .map((item) => item.trim())
-          .slice(0, 5);
-        if (items.length >= 4) return items;
-      }
-    }
-  } catch {
-    // Fall back to deterministic follow-ups
-  }
-
-  return buildDeterministicFollowups(query, sources);
-}
-
-
 /** Cap on claims checked in one Paste and Check run. Stated in the UI. */
 export const MAX_PASTE_CLAIMS = 12;
 
@@ -849,6 +769,54 @@ export async function splitPasteClaims(
   return splitPasteClaimsExtractive(text);
 }
 
+/**
+ * Model intent classifier, only for messages deterministic rules in
+ * intent.ts could not decide. Runs on the already-resolved provider
+ * (free stack rotation or the user own key), one cheap JSON call.
+ * Clear chat and clear research never pay for this. Any failure on a
+ * server provider falls back to ambiguous, so she asks one clarifying
+ * question instead of researching on a guess. A rejected BYO key
+ * fails loudly, same as everywhere else.
+ */
+export const INTENT_CLASSIFIER_MAX_TOKENS = 360;
+
+export async function classifyIntentWithModel(
+  query: string,
+  history: HistoryMessage[],
+  provider: ResolvedProvider | null,
+  fallback: IntentResult
+): Promise<IntentResult> {
+  if (!provider) return fallback;
+  const historySnippet = history
+    .slice(-6)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Aletheia'}: ${m.content.slice(0, 240)}`)
+    .join('\n');
+  const prompt = [
+    'Classify the latest user message for Aletheia, a verification agent who can also chat.',
+    'chat: greetings, small talk, feelings, opinions, jokes, creative writing, advice, planning, coding or language tasks, and anything about Aletheia herself (who she is, what she can do, help, features, how she works, her voice, keys or memory). Chat needs no web search.',
+    'research: factual, current, external or claim-like messages that need live sources to answer or verify, including follow-ups that continue a factual thread.',
+    'ambiguous: truly unclear even with history; she should ask one clarifying question.',
+    'Examples: "what can u do" is chat. "who are you" is chat. "tell me a joke" is chat. "latest news on elections" is research. "is the earth flat" is research. "that thing" with no context is ambiguous.',
+    historySnippet ? `Conversation history:\n${historySnippet}` : '',
+    `Latest user message: ${query.slice(0, 1000)}`,
+    'Return only JSON: {"intent":"chat|research|ambiguous","reason":"short reason"}',
+  ].filter(Boolean).join('\n');
+  try {
+    const raw = await chatCompleteJson(
+      provider,
+      [
+        { role: 'system', content: 'You classify message intent. Output valid JSON only. When the message is about Aletheia herself or is small talk, choose chat, never research.' },
+        { role: 'user', content: prompt },
+      ],
+      INTENT_CLASSIFIER_MAX_TOKENS
+    );
+    return parseModelIntent(raw) ?? fallback;
+  } catch (err) {
+    if (provider.byo) throw err;
+    return fallback;
+  }
+}
+
 export const CHAT_MAX_TOKENS = 1800;
 
 /** True when a chat reply ends on a complete sentence, not mid-thought. */
@@ -886,6 +854,8 @@ export async function generateChatReply(
   if (!provider) return canned;
   const system = [
     'You are Aletheia, a clever, calm, honest fox verification agent.',
+    ALETHEIA_SELF_KNOWLEDGE,
+    'Questions about yourself, your capabilities, features, help, voice, keys or memory are answered only from the self knowledge above. Never describe other products, systems or software that share the name Aletheia, and never invent capabilities.',
     'This message is conversation, not a fact-check. Reply conversationally, warm and brief, plain words first.',
     'No web search has run. Never claim you searched, verified, or cite sources. Do not present current or factual claims as proven; if a fact matters, offer to verify it against live sources.',
     'Opinions are labelled as taste, never proof. Creative writing is welcome.',

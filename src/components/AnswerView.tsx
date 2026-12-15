@@ -21,15 +21,11 @@ import { classifySource } from '@/lib/sourceKind';
 import { dedupeDirectAgainstPremise } from '@/lib/dedupeText';
 import { MarkdownRenderer } from '@/lib/markdown';
 import type { FeedbackVote, SourceItem, Turn } from '@/lib/types';
-import { FollowUps } from './FollowUps';
 
 interface AnswerViewProps {
   turn: Turn;
   onFeedback: (vote: FeedbackVote) => void;
   onRunExtractive?: (query: string) => void;
-  followups?: string[];
-  followupsDisabled?: boolean;
-  onFollowup?: (question: string) => void;
   onRetryWithoutFilters?: (query: string) => void;
   isLastTurn?: boolean;
 }
@@ -724,9 +720,6 @@ export function AnswerView({
   turn,
   onFeedback,
   onRunExtractive,
-  followups = [],
-  followupsDisabled = false,
-  onFollowup,
   onRetryWithoutFilters,
   isLastTurn = false,
 }: AnswerViewProps) {
@@ -1268,13 +1261,6 @@ export function AnswerView({
               </button>
             </div>
           </footer>
-          {onFollowup && followups.length > 0 && (
-            <FollowUps
-              followups={followups}
-              disabled={followupsDisabled}
-              onSelect={onFollowup}
-            />
-          )}
         </>
       )}
     </div>

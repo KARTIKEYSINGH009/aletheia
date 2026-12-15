@@ -999,7 +999,7 @@ export default function HomePage() {
 
       const now = Date.now();
       const newTurnId = createId();
-      const turnIntent = classifyIntent(query, kind).intent;
+      let turnIntent = classifyIntent(query, kind).intent;
       const newTurn: Turn = {
         id: newTurnId,
         query,
@@ -1157,7 +1157,10 @@ export default function HomePage() {
 
           if (eventName === 'intent') {
             const intent = payload.intent === 'chat' || payload.intent === 'ambiguous' ? payload.intent : 'research';
-            updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, intent, mode: intent === 'research' ? t.mode : 'chat', sources: intent === 'research' ? t.sources : [], sourcesUsed: intent === 'research' ? t.sourcesUsed : 0, followups: [] }));
+            // Server may upgrade an ambiguous ask to research after
+            // model classification; guards below must follow it.
+            turnIntent = intent;
+            updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, intent, status: intent === 'research' && t.status === 'streaming' ? 'rewriting' : t.status, mode: intent === 'research' ? (mode === 'extractive' ? 'extractive' : 'llm') : 'chat', sources: intent === 'research' ? t.sources : [], sourcesUsed: intent === 'research' ? t.sourcesUsed : 0, followups: [] }));
           } else if (eventName === 'pipeline') {
             if (turnIntent !== 'research') return;
             const pipeline = payload as unknown as Turn['pipeline'];
@@ -1223,15 +1226,6 @@ export default function HomePage() {
               claims,
               claimsCapped: Boolean(payload.claimsCapped),
             }));
-          } else if (eventName === 'followups') {
-            const followups = Array.isArray(payload.followups)
-              ? (payload.followups as string[])
-              : [];
-            updateTurn(targetThreadId!, newTurnId, (t) => ({
-              ...t,
-              followups: (typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length) > 0 ? followups : [],
-              sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed,
-            }));
           } else if (eventName === 'done') {
             const finalMode =
               payload.mode === 'chat' ? 'chat' : payload.mode === 'extractive' ? 'extractive' : 'llm';
@@ -1247,7 +1241,7 @@ export default function HomePage() {
               modelUsed,
               unsourcedWarning,
               sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length,
-              followups: (typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length) > 0 ? t.followups : [],
+              followups: [],
               elapsedMs: Math.round(performance.now() - startedAt),
             }));
           } else if (eventName === 'error') {
@@ -2373,9 +2367,6 @@ export default function HomePage() {
                         handleFeedback(activeThread.id, turn.id, vote)
                       }
                       onRunExtractive={(q) => submitQuestion(q, { forcedMode: 'extractive', kind: 'ask' })}
-                      followups={isLastTurn && turn.status === 'completed' && (turn.sourcesUsed ?? turn.sources.length) > 0 && !turn.unsourcedWarning ? turn.followups : []}
-                      followupsDisabled={isStreaming}
-                      onFollowup={(q) => submitQuestion(q, { kind: 'ask' })}
                       onRetryWithoutFilters={(q) =>
                         submitQuestion(q, {
                           kind: turn.kind ?? 'ask',
