@@ -6,7 +6,7 @@ import { ArrowUp, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 /** Live fetching stage for the active turn, fed from real pipeline state
     by the parent (turn.status / sources.length / claims.length). */
 export interface AskBoxFetchStatus {
-  stage: 'searching' | 'reading' | 'checking';
+  stage: 'searching' | 'reading' | 'checking' | 'thinking' | 'replying';
   pageCount?: number;
   claimCount?: number;
 }
@@ -327,12 +327,16 @@ export function AskBox({
     {(fetchStatus || justSubmitted) && (
       <p aria-live="polite" className="px-2 pt-2 text-[13px] text-[var(--text-muted)]">
         {fetchStatus
-          ? fetchStatus.stage === 'searching'
+          ? fetchStatus.stage === 'thinking'
+            ? 'Thinking...'
+            : fetchStatus.stage === 'replying'
+              ? 'Replying...'
+              : fetchStatus.stage === 'searching'
             ? 'Searching live sources...'
             : fetchStatus.stage === 'reading'
               ? `Reading ${fetchStatus.pageCount && fetchStatus.pageCount > 0 ? `${fetchStatus.pageCount} ${fetchStatus.pageCount === 1 ? 'page' : 'pages'}` : 'pages'}...`
               : `Cross-checking ${fetchStatus.claimCount && fetchStatus.claimCount > 0 ? `${fetchStatus.claimCount} ${fetchStatus.claimCount === 1 ? 'claim' : 'claims'}` : 'claims'}...`
-          : 'Searching live sources...'}
+          : 'Thinking...'}
       </p>
     )}
     {askBlocked && !isHome && (

@@ -849,6 +849,26 @@ export async function splitPasteClaims(
   return splitPasteClaimsExtractive(text);
 }
 
+export const CHAT_MAX_TOKENS = 1800;
+
+/** True when a chat reply ends on a complete sentence, not mid-thought. */
+export function isCompleteChatReply(text: string): boolean {
+  const t = text.trim().replace(/["'”’)]+$/, '');
+  return /[.!?…]$/.test(t);
+}
+
+/**
+ * Complete-sentence guard: a reply cut off by the token budget must
+ * never reach the user mid sentence. Keep every complete sentence,
+ * drop the dangling fragment; no complete sentence means no reply.
+ */
+export function trimToCompleteSentences(text: string): string {
+  const t = text.trim();
+  if (!t || isCompleteChatReply(t)) return t;
+  const cut = Math.max(t.lastIndexOf('. '), t.lastIndexOf('! '), t.lastIndexOf('? '), t.lastIndexOf('… '));
+  return cut > 0 ? t.slice(0, cut + 1).trim() : '';
+}
+
 /**
  * Conversational reply for chat and ambiguous intent. No web search
  * has run, so she must not claim sources, proof or current facts.
@@ -872,7 +892,7 @@ export async function generateChatReply(
     intent === 'ambiguous'
       ? 'The message is ambiguous. Ask exactly one short clarifying question, and offer to verify if there is a claim.'
       : 'Keep it natural. One short reply, at most a few sentences unless they asked for a poem or story.',
-    'No emojis. No headings. No proof ledger language.',
+    'No emojis. No headings. No proof ledger language. Always finish your last sentence.',
   ].join(' ');
   try {
     const raw = await chatCompleteJson(
@@ -882,9 +902,28 @@ export async function generateChatReply(
         ...history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) })),
         { role: 'user', content: query.slice(0, 2000) },
       ],
-      500
+      CHAT_MAX_TOKENS
     );
-    return raw.trim() || canned;
+    let reply = raw.trim();
+    if (reply && !isCompleteChatReply(reply)) {
+      // Token budget cut her off mid sentence: ask once for the ending,
+      // then guard whatever remains so no fragment is ever shown.
+      try {
+        const tail = await chatCompleteJson(
+          provider,
+          [
+            { role: 'system', content: system },
+            { role: 'user', content: query.slice(0, 2000) },
+            { role: 'assistant', content: reply },
+            { role: 'user', content: 'Continue from exactly where you stopped and finish the thought in one or two complete sentences. Do not repeat what you already said.' },
+          ],
+          CHAT_MAX_TOKENS
+        );
+        if (tail.trim()) reply = `${reply} ${tail.trim()}`;
+      } catch { /* guard below still applies */ }
+      reply = trimToCompleteSentences(reply);
+    }
+    return reply || canned;
   } catch (err) {
     if (provider.byo) throw err;
     return canned;

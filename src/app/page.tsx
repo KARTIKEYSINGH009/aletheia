@@ -1159,9 +1159,11 @@ export default function HomePage() {
             const intent = payload.intent === 'chat' || payload.intent === 'ambiguous' ? payload.intent : 'research';
             updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, intent, mode: intent === 'research' ? t.mode : 'chat', sources: intent === 'research' ? t.sources : [], sourcesUsed: intent === 'research' ? t.sourcesUsed : 0, followups: [] }));
           } else if (eventName === 'pipeline') {
+            if (turnIntent !== 'research') return;
             const pipeline = payload as unknown as Turn['pipeline'];
             updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, pipeline, sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed }));
           } else if (eventName === 'query_rewrite') {
+            if (turnIntent !== 'research') return;
             const queries = Array.isArray(payload.queries)
               ? (payload.queries as string[])
               : [];
@@ -1171,12 +1173,15 @@ export default function HomePage() {
               rewrittenQueries: queries,
             }));
           } else if (eventName === 'search_status') {
+            if (turnIntent !== 'research') return;
             const searchStatus = payload.searchStatus as SearchStatus | undefined;
             if (searchStatus) updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, searchStatus }));
           } else if (eventName === 'checks') {
+            if (turnIntent !== 'research') return;
             const checkOverrides = payload.checkOverrides as Turn['checkOverrides'];
             if (checkOverrides) updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, checkOverrides }));
           } else if (eventName === 'sources') {
+            if (turnIntent !== 'research') return;
             const sources = Array.isArray(payload.sources)
               ? (payload.sources as SourceItem[])
               : [];
@@ -1209,6 +1214,7 @@ export default function HomePage() {
               }));
             }
           } else if (eventName === 'claims') {
+            if (turnIntent !== 'research') return;
             const claims = Array.isArray(payload.claims)
               ? (payload.claims as Turn['claims'])
               : [];
@@ -1452,8 +1458,11 @@ export default function HomePage() {
 
   /* Header system readout, from real pipeline state of the last turn. */
   const lastTurn = activeThread?.turns[activeThread.turns.length - 1];
+  const lastTurnIsChat = Boolean(lastTurn && (lastTurn.intent === 'chat' || lastTurn.intent === 'ambiguous' || lastTurn.mode === 'chat'));
   const systemState = !lastTurn || lastTurn.status === 'completed'
     ? 'IDLE'
+    : lastTurnIsChat
+      ? (lastTurn.answer ? 'REPLYING' : 'THINKING')
     : lastTurn.status === 'error'
       ? 'FAULT'
       : lastTurn.depth === 'deep' && lastTurn.statusNote
@@ -1472,12 +1481,12 @@ export default function HomePage() {
     if (speaking) return 'speaking';
     if (!lastTurn) return askFocused ? 'attentive' : 'idle';
     if (lastTurn.status === 'error') return 'error';
+    if (lastTurnIsChat) return lastTurn.status === 'completed' ? 'idle' : 'attentive';
     if (lastTurn.status === 'searching' || lastTurn.status === 'rewriting')
       return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'searching';
     if (lastTurn.status === 'reading' || lastTurn.status === 'streaming')
       return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'checking';
     if (lastTurn.status === 'completed') {
-      if (lastTurn.intent === 'chat' || lastTurn.intent === 'ambiguous' || lastTurn.mode === 'chat') return 'idle';
       if (lastTurn.kind === 'paste' && lastTurn.claims) {
         const checks = lastTurn.claims.filter((c) => c.checkable).map((c) =>
           (c.checkOverride ?? checkClaim(c.text, c.citations.map((n) => lastTurn.sources.find((src) => src.index === n)).filter(Boolean) as SourceItem[])));
@@ -1567,13 +1576,25 @@ export default function HomePage() {
       ? 'Speaking'
       : systemState === 'IDLE'
         ? 'Ready'
-        : systemState === 'SEARCHING'
-          ? 'Searching sources'
+        : systemState === 'THINKING'
+          ? 'Thinking'
+          : systemState === 'REPLYING'
+            ? 'Replying'
+            : systemState === 'SEARCHING'
+              ? 'Searching sources'
           : systemState === 'DEEP PASS'
             ? 'Digging deeper'
             : systemState === 'FAULT'
               ? 'That run broke'
               : 'Checking claims';
+
+  /* Composer status: chat turns only ever say Thinking/Replying.
+     Research stages come from real pipeline state, research only. */
+  const composerFetchStatus = isStreaming && lastTurn
+    ? lastTurnIsChat
+      ? undefined
+      : { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' as const : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' as const : 'searching' as const, pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length }
+    : undefined;
   const panelCounts = lastTurn && lastTurn.status === 'completed' && lastTurn.intent !== 'chat' && lastTurn.intent !== 'ambiguous' && lastTurn.mode !== 'chat' ? verdictCounts(lastTurn) : null;
   const panelMemory = activeThread
     ? memoryLines(activeThread).filter((l) => !(activeThread.deletedMemoryIds ?? []).includes(l.id))
@@ -2194,7 +2215,7 @@ export default function HomePage() {
                       keySource={selectedKeySource}
                       onOpenKeySettings={() => setSettingsOpen(true)}
                       disabledReason={askDisabledReason}
-                      fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
+                      fetchStatus={composerFetchStatus}
                       submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask'}
                       rows={inputMode === 'paste' ? 6 : 2}
                       submitOnEnter={inputMode === 'ask'}
@@ -2382,7 +2403,7 @@ export default function HomePage() {
                 keySource={selectedKeySource}
                 onOpenKeySettings={() => setSettingsOpen(true)}
                 disabledReason={askDisabledReason}
-                fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
+                fetchStatus={composerFetchStatus}
                 submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
                 voiceOn={voiceOn}
                 onToggleVoice={toggleVoice}

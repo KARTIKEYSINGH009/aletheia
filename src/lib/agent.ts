@@ -101,7 +101,8 @@ function countPhrase(n: number, noun: string): string {
 export function agentLineForTurn(turn: Turn, memoryCount = 0): string {
   const paste = turn.kind === 'paste';
   if (turn.intent === 'chat' || turn.intent === 'ambiguous' || turn.mode === 'chat') {
-    return turn.answer || 'One moment.';
+    if (turn.answer) return turn.answer;
+    return turn.status === 'completed' || turn.status === 'error' ? 'One moment.' : 'Thinking...';
   }
   if (turn.status === 'error') {
     return 'That run broke. Nothing was proven, so I will not dress it up. Try again, or run me extractive with no key.';
