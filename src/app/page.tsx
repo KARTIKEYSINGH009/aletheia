@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -235,12 +235,10 @@ function UtilityControls({
 }) {
   const depthIndex = Math.max(0, DEPTH_OPTIONS.findIndex((o) => o.id === depth));
   return (
-    <div className="utility-controls order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-2 min-[900px]:order-none min-[900px]:w-auto min-[900px]:flex-nowrap">
-      <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Depth">
-        <span className="hidden text-[11px] font-semibold tracking-[0.08em] text-[var(--text-faint)] uppercase min-[1500px]:inline">
-          Depth
-        </span>
-        <span className="depth-track">
+    <div className="utility-controls flex w-full flex-col items-stretch gap-3">
+      <div className="flex w-full items-center" role="group" aria-label="Depth">
+        
+        <span className="depth-track w-full">
           <span
             aria-hidden="true"
             className="depth-thumb"
@@ -260,8 +258,7 @@ function UtilityControls({
           ))}
         </span>
       </div>
-      <span aria-hidden="true" className="header-divider hidden min-[900px]:block" />
-      <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Source filters">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Source filters">
         <button
           type="button"
           aria-pressed={filters.officialOnly}
@@ -591,25 +588,6 @@ function DiagnosticGutter({
   );
 }
 
-/** Coordinate tick ruler: ticks align to ledger columns, labels are real positions. */
-function TickRuler() {
-  return (
-    <div aria-hidden="true" className="relative flex h-[22px] items-end justify-between overflow-hidden border-b border-[var(--border)] px-4">
-      <span className="ruler-sweep absolute bottom-0 left-0 h-[2px] w-full bg-[var(--accent)] opacity-60" />
-      {Array.from({ length: 41 }, (_, i) => (
-        <span
-          key={i}
-          className="w-px bg-[var(--border-strong)]"
-          style={{ height: i % 10 === 0 ? 11 : i % 5 === 0 ? 8 : 5, opacity: i % 5 === 0 ? 1 : 0.55 }}
-        />
-      ))}
-      <span className="absolute top-[2px] left-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]"></span>
-      <span className="absolute top-[2px] left-1/2 -translate-x-1/2 font-mono text-[9px] tabular-nums text-[var(--text-faint)]">the trail</span>
-      <span className="absolute top-[2px] right-6 font-mono text-[9px] tabular-nums text-[var(--text-faint)]"></span>
-    </div>
-  );
-}
-
 const SPOT_ROUNDS = [
   {
     source: 'SAMPLE source: Air pollution in Delhi rose by 20 percent last year. The report covers Delhi only.',
@@ -707,7 +685,7 @@ export default function HomePage() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [models, setModels] = useState<ModelOption[]>(FALLBACK_MODELS);
   const [hasLlmKey, setHasLlmKey] = useState<boolean | null>(null);
-  const [selectedModel, setSelectedModel] = useState<string>('groq:openai/gpt-oss-20b');
+  const [selectedModel, setSelectedModel] = useState<string>('extractive:live');
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
@@ -716,6 +694,13 @@ export default function HomePage() {
   const [hasSharedGroqKey, setHasSharedGroqKey] = useState<boolean | null>(null);
   const [searchProviders, setSearchProviders] = useState<string[]>([]);
   const [activeOverlay, setActiveOverlay] = useState<'threads' | 'model' | 'keys' | 'memory' | null>(null);
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEffect(() => { try { setSidebarExpanded(localStorage.getItem('aletheia.sidebar.v1') !== 'collapsed'); } catch { /* ignore */ } }, []);
+  const toggleSidebar = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) { setMobileSidebarOpen((v) => !v); return; }
+    setSidebarExpanded((v) => { try { localStorage.setItem('aletheia.sidebar.v1', v ? 'collapsed' : 'expanded'); } catch { /* ignore */ } return !v; });
+  };
   const settingsOpen = activeOverlay === 'keys';
   const setSettingsOpen = (open: boolean) => setActiveOverlay(open ? 'keys' : null);
   const [inputMode, setInputMode] = useState<TurnKind>('ask');
@@ -776,9 +761,7 @@ export default function HomePage() {
         }
       }
       const savedModel = localStorage.getItem(MODEL_STORAGE_KEY);
-      if (savedModel) {
-        setSelectedModel(savedModel);
-      }
+      if (savedModel) sessionStorage.setItem('aletheia.saved-model-pending', savedModel);
       setByoKeys(loadByoKeys());
       setByoTavilyKey(loadByoTavilyKey());
     } catch {
@@ -802,6 +785,8 @@ export default function HomePage() {
         setHasServerTavilyKey(data.hasTavilyKey);
         setSearchProviders(data.searchProviders ?? []);
         setSelectedModel((prev) => {
+          const pending = sessionStorage.getItem('aletheia.saved-model-pending');
+          if (pending) prev = pending;
           const opt = data.models.find((m) => m.id === prev);
           const provider = providerOfModel(prev);
           const hasByo = provider !== null && provider !== 'extractive' && Boolean(loadByoKeys()[provider]);
@@ -1426,7 +1411,7 @@ export default function HomePage() {
     setMainView('proof');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const railIndex = settingsOpen ? 4 : threadsOpen ? 3 : mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
+  const railIndex = mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
   const dockNavRef = useRef<HTMLElement>(null);
   const dockBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dockPill, setDockPill] = useState<{ top: number; height: number }>({ top: 7, height: 54 });
@@ -1438,230 +1423,88 @@ export default function HomePage() {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [railIndex]);
+  }, [railIndex, sidebarExpanded, mobileSidebarOpen]);
   const railItems = [
-    { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
-    { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
-    { plain: 'Proof', Icon: ShieldCheck, action: openProof },
-    { plain: 'Threads', Icon: MessagesSquare, action: () => setThreadsOpen((v) => !v) },
-    { plain: 'Keys', Icon: KeyRound, action: () => setSettingsOpen(true) },
+    { plain: 'Ask', Icon: MessageCircleQuestion, action: () => { focusAskBox('ask'); setMobileSidebarOpen(false); } },
+    { plain: 'Paste', Icon: ClipboardPaste, action: () => { focusAskBox('paste'); setMobileSidebarOpen(false); } },
+    { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
   ];
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text)]">
-      {/* Command rail: desktop only, plain word beside every code.
-          Phone uses the top bar and thumb bar instead. */}
-      <aside aria-label="Sections" className="fox-dock sticky top-0 hidden h-screen w-[96px] shrink-0 flex-col lg:flex">
-        <div className="flex h-[72px] items-center justify-center">
-          <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to ask box" title={AVATAR_LINES[avatarState]}
-            className="display-type flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent-subtle)] text-[20px] font-bold text-[var(--accent)]">
-            A
-          </button>
+      {mobileSidebarOpen && <button type="button" aria-label="Close sidebar" onClick={() => setMobileSidebarOpen(false)} className="fixed inset-0 z-40 bg-[var(--overlay)] lg:hidden" />}
+      <aside id="aletheia-sidebar" aria-label="Sections and controls" data-expanded={sidebarExpanded} className={`fox-dock sidebar-shell ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${mobileSidebarOpen ? 'sidebar-mobile-open' : ''}`}>
+        <div className="flex h-[64px] shrink-0 items-center gap-2 px-3">
+          <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to ask box" title={AVATAR_LINES[avatarState]} className="display-type flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent-subtle)] text-[19px] font-bold text-[var(--accent)]">A</button>
+                    <button type="button" onClick={() => setMobileSidebarOpen(false)} aria-label="Close sidebar" className="sidebar-close-btn header-btn ml-auto !px-0 w-9 justify-center"><X className="h-4 w-4" aria-hidden="true" /></button>
         </div>
-        <nav ref={dockNavRef} className="relative flex flex-col gap-[7px] pt-[7px]">
-          <span
-            aria-hidden="true"
-            className="dock-selection"
-            style={{ ['--dock-pill-top' as string]: `${dockPill.top}px`, ['--dock-pill-height' as string]: `${dockPill.height}px` }}
-          />
-          {railItems.map((item, idx) => (
-            <button
-              ref={(el) => { dockBtnRefs.current[idx] = el; }}
-              key={item.plain} title={item.plain} aria-label={item.plain}
-              type="button"
-              onClick={item.action}
-              aria-current={railIndex === idx ? 'page' : undefined}
-              className="dock-item relative z-[1] flex h-[54px] w-full flex-col items-center justify-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
-            >
-              <item.Icon size={21} strokeWidth={2} aria-hidden="true" />
-              <span className="text-[12px] font-semibold">{item.plain}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="mt-auto flex flex-col items-center gap-1.5 px-2 pb-5" title="Keyboard: J and K move between claim rows, Enter inspects, Esc closes">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
-          <span className="text-[11px] font-semibold text-[#cfe3c8]">{systemState === 'IDLE' ? 'Ready' : systemState === 'FAULT' ? 'Fault' : 'Working'}</span>
-        </div>
-      </aside>
-      <div
-        className="blueprint-field flex min-w-0 flex-1 flex-col"
-        onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }}
-        onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}
-      >
-      {/* Top utility bar: wordmark, threads, depth, filters, model, keys, theme. */}
-      <header className="header-bar sticky top-0 z-30 shrink-0">
-        <div className="header-wrap mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2.5 md:px-6">
-          <button
-            type="button"
-            onClick={handleNewThread}
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
-            aria-label="Aletheia, new thread"
-          >
-            <span className="display-type text-[21px] font-bold tracking-[-0.02em]">
-              Aletheia
-            </span>
-            <span className="hidden items-center gap-1.5 min-[1520px]:inline-flex" aria-live="polite">
-              <span
-                aria-hidden="true"
-                className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`}
-                style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }}
-              />
-              <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
-                {listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}
-              </span>
-            </span>
-          </button>
+        <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-visible px-0 pb-4">
+          <nav ref={dockNavRef} aria-label="Main sections" className="relative flex flex-col gap-[6px] pt-[6px]">
+            <span aria-hidden="true" className="dock-selection" style={{ ['--dock-pill-top' as string]: `${dockPill.top}px`, ['--dock-pill-height' as string]: `${dockPill.height}px` }} />
+            {railItems.map((item, idx) => (
+              <button ref={(el) => { dockBtnRefs.current[idx] = el; }} key={item.plain} title={item.plain} aria-label={item.plain} type="button" onClick={item.action} aria-current={railIndex === idx ? 'page' : undefined} className="dock-item sidebar-nav-item relative z-[1] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]">
+                <item.Icon size={20} strokeWidth={2} aria-hidden="true" />
+                <span className="sidebar-nav-label">{item.plain}</span>
+              </button>
+            ))}
+          </nav>
 
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              aria-haspopup="true"
-              aria-expanded={threadsOpen}
-              onClick={() => setThreadsOpen((v) => !v)}
-              className="header-btn"
-            >
-              Threads <span className="text-[var(--text-faint)]">{threads.length}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${threadsOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-            {threadsOpen && (
-              <div className="overlay-popover fixed top-[54px] left-3 lg:left-[100px] max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)]">
-                <p className="micro-label border-b border-[var(--border)] px-3 py-2 text-[var(--text-faint)]">
-                  Past conversations, saved in this browser
-                </p>
-                {threads.length === 0 ? (
-                  <p className="px-3 py-3 text-[12.5px] text-[var(--text-muted)]">
-                    No conversations yet. Talk to me and it lands here.
-                  </p>
-                ) : (
-                  threads.map((thread) => (
-                    <div
-                      key={thread.id}
-                      className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2 last:border-b-0"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setThreadsOpen(false);
-                          handleOpenThread(thread.id);
-                        }}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <span className="block truncate text-[13px] font-medium text-[var(--text)]">
-                          {thread.title}
-                        </span>
-                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" aria-hidden="true" />
-                            {formatRelativeDate(thread.updatedAt)}
-                          </span>
-                          <span>
-                            {thread.turns.length}{' '}
-                            {thread.turns.length === 1 ? 'turn' : 'turns'}
-                          </span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteThread(thread.id, e)}
-                        aria-label={`Delete thread ${thread.title}`}
-                        className="inline-flex min-h-[32px] shrink-0 items-center gap-1 border border-[var(--border)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] active:bg-[var(--danger-subtle)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Delete
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+          <div className="sidebar-controls sidebar-expanded-only">
+            <p className="micro-label sidebar-group-label">Search</p>
+            <UtilityControls depth={depth} setDepth={confirmDepth} filters={filters} setFilters={confirmFilters} />
+            <p className="micro-label sidebar-group-label">Model</p>
+            <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
           </div>
 
-          <UtilityControls
-            depth={depth}
-            setDepth={confirmDepth}
-            filters={filters}
-            setFilters={confirmFilters}
-          />
-
-          <div className="header-actions flex items-center gap-2">
-            <ModelPicker
-              models={effectiveModels}
-              selectedModel={selectedModel}
-              onModelChange={handleModelChange}
-              disabled={isStreaming}
-              providerKeyStatus={providerKeyStatus}
-              open={activeOverlay === 'model'}
-              onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)}
-            />
-            <button
-              type="button"
-              onClick={openProof}
-              aria-current={mainView === 'proof' ? 'page' : undefined}
-              aria-label="Proof"
-              className="header-btn proof-header-btn shrink-0"
-              title="How Aletheia proves it"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden min-[560px]:inline">Proof</span>
-            </button>
-            <button
-              type="button"
-              onClick={openMemory}
-              aria-haspopup="dialog"
-              aria-expanded={memoryOpen}
-              aria-label="Memory"
-              className="header-btn shrink-0"
-              title="What Aletheia remembers"
-            >
-              <Brain className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden min-[560px]:inline">Memory</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="header-btn shrink-0"
-              title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'}
-            >
-              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                Keys
-                <span
-                  className={`hidden min-[560px]:inline ${keysSet ? 'text-[var(--verified)]' : 'text-[var(--warning)]'}`}
-                >
-                  {' '}
-                  · {ownKeySet ? 'your key' : hasSharedGroqKey ? 'ready' : hasSharedGroqKey === null ? 'checking' : 'not set'}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-pressed={theme === 'dark'}
-              className="header-btn shrink-0 !px-0 w-9 justify-center"
-            >
-              <span key={theme} className="theme-flip">
-                {theme === 'dark' ? (
-                  <Sun className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Moon className="h-4 w-4" aria-hidden="true" />
-                )}
-              </span>
-            </button>
-            {activeThread && (
-              <button
-                type="button"
-                onClick={handleNewThread}
-                className="header-btn header-new-thread shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden min-[560px]:inline">New thread</span>
-                <span className="min-[560px]:hidden">New</span>
+          <div className="sidebar-library">
+            <p className="micro-label sidebar-group-label sidebar-expanded-only">Library</p>
+            <div className="relative">
+              <button type="button" aria-haspopup="true" aria-expanded={threadsOpen} onClick={() => setThreadsOpen((v) => !v)} className="sidebar-action" title="Threads">
+                <MessagesSquare className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className="sidebar-expanded-only flex-1 text-left">Threads</span>
+                <span className="sidebar-expanded-only text-[var(--text-faint)]">{threads.length}</span>
+                <ChevronDown className={`sidebar-expanded-only h-3.5 w-3.5 transition-transform ${threadsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
-            )}
+              {threadsOpen && (
+                <div className="overlay-popover sidebar-popover max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)]">
+                  <p className="micro-label border-b border-[var(--border)] px-3 py-2 text-[var(--text-faint)]">Past conversations, saved in this browser</p>
+                  {threads.length === 0 ? <p className="px-3 py-3 text-[12.5px] text-[var(--text-muted)]">No conversations yet. Talk to me and it lands here.</p> : threads.map((thread) => (
+                    <div key={thread.id} className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2 last:border-b-0">
+                      <button type="button" onClick={() => { setThreadsOpen(false); setMobileSidebarOpen(false); handleOpenThread(thread.id); }} className="min-w-0 flex-1 text-left">
+                        <span className="block truncate text-[13px] font-medium text-[var(--text)]">{thread.title}</span>
+                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--text-muted)]"><span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" aria-hidden="true" />{formatRelativeDate(thread.updatedAt)}</span><span>{thread.turns.length} {thread.turns.length === 1 ? 'turn' : 'turns'}</span></span>
+                      </button>
+                      <button type="button" onClick={(e) => handleDeleteThread(thread.id, e)} aria-label={`Delete thread ${thread.title}`} className="inline-flex min-h-[32px] shrink-0 items-center gap-1 border border-[var(--border)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-muted)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)]"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Delete</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" onClick={() => { openMemory(); setMobileSidebarOpen(false); }} aria-haspopup="dialog" aria-expanded={memoryOpen} aria-label="Memory" className="sidebar-action" title="What Aletheia remembers">
+              <Brain className="h-5 w-5 shrink-0" aria-hidden="true" /><span className="sidebar-expanded-only flex-1 text-left">Memory</span>
+            </button>
+            <button type="button" onClick={() => { setSettingsOpen(true); setMobileSidebarOpen(false); }} aria-label="Keys" className="sidebar-action" title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'}>
+              <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="sidebar-expanded-only flex-1 text-left">Keys</span>
+              <span className={`sidebar-expanded-only text-[12px] ${keysSet ? 'text-[var(--verified)]' : 'text-[var(--warning)]'}`}>{ownKeySet ? 'your key' : hasSharedGroqKey ? 'ready' : hasSharedGroqKey === null ? 'checking' : 'not set'}</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}>
+      <header className="header-bar sticky top-0 z-30 shrink-0">
+        <div className="mx-auto flex w-full max-w-[1360px] items-center gap-2 px-3 py-2.5 md:px-6">
+          <button type="button" onClick={toggleSidebar} aria-controls="aletheia-sidebar" aria-expanded={mobileSidebarOpen || sidebarExpanded} aria-label={sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title="Sidebar" className="header-btn shrink-0 !px-0 w-9 justify-center"><PanelLeft className="h-4 w-4" aria-hidden="true" /></button>
+          <button type="button" onClick={handleNewThread} className="flex shrink-0 items-center gap-2.5 whitespace-nowrap" aria-label="Aletheia, new thread">
+            <span className="display-type text-[21px] font-bold tracking-[-0.02em]">Aletheia</span>
+            <span className="hidden items-center gap-1.5 min-[560px]:inline-flex" aria-live="polite">
+              <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
+              <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">{listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}</span>
+            </span>
+          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} className="header-btn shrink-0 !px-0 w-9 justify-center"><span key={theme} className="theme-flip">{theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}</span></button>
+            {activeThread && <button type="button" onClick={handleNewThread} className="header-btn header-new-thread shrink-0"><Plus className="h-3.5 w-3.5" aria-hidden="true" /><span className="hidden min-[560px]:inline">New thread</span><span className="min-[560px]:hidden">New</span></button>}
           </div>
         </div>
       </header>
@@ -1688,8 +1531,8 @@ export default function HomePage() {
       />
 
       {mainView === 'proof' ? (
-        <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
-          <section aria-label="How Aletheia proves it" className="proof-section -mx-4 px-4 py-10 md:-mx-6 md:px-6 md:py-12">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
+          <section aria-label="How Aletheia proves it" className="proof-section -mx-4 px-4 py-6 md:-mx-6 md:px-6 md:py-8">
           <div className="mb-10 flex items-center gap-4" aria-hidden="true">
             <span className="micro-label shrink-0 text-[var(--text-faint)]">The proof</span>
             <span className="h-px flex-1 bg-[var(--border-strong)]" />
@@ -1732,8 +1575,7 @@ export default function HomePage() {
             style={{ ['--d' as string]: '220ms' }}
             className="instrument-frame boot mt-8 border border-[var(--border)] bg-[var(--surface)]"
           >
-            <TickRuler />
-            <div
+                        <div
               aria-hidden="true"
               className="hidden border-b border-[var(--border-strong)] md:grid md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
             >
@@ -1934,36 +1776,26 @@ export default function HomePage() {
           </section>
         </main>
       ) : !activeThread ? (
-        <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-8 pb-16 md:px-6">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
           {/* Ask section only. Proof is a separate sidebar section. */}
-          <div className="mb-5 flex items-center gap-4" aria-hidden="true">
-            <span className="micro-label shrink-0 text-[var(--text-faint)]">Ask Aletheia</span>
-            <span className="h-px flex-1 bg-[var(--border)]" />
-          </div>
           <section aria-label="Talk to Aletheia" className="den-panel boot border border-[var(--border)] bg-[var(--surface)]" style={{ ['--d' as string]: '0ms' }}>
-            <TickRuler />
-            <div className="grid gap-6 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-8">
+                        <div className="grid gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] md:px-6 md:py-6">
               <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
                 <button type="button" onClick={() => focusAskBox(inputMode)} aria-label="Aletheia, go to the talk box" className="den-fox shrink-0">
                   <AletheiaAvatar state={avatarState} size={168} />
                 </button>
                 <p className="micro-label text-[var(--text-faint)]">Aletheia · clever, calm, honest · {avatarState}</p>
-                <p className="flex items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
-                  <span aria-hidden="true" className={`h-[7px] w-[7px] ${listening || speaking || isStreaming ? 'state-tick' : ''}`} style={{ backgroundColor: listening ? 'var(--danger)' : 'var(--verified)' }} />
-                  {listening ? 'Listening to you' : speaking ? 'Speaking' : isStreaming ? 'Working on it' : 'Ready when you are'}
-                </p>
               </div>
               <div className="min-w-0">
                 <p className="micro-label text-[var(--text-faint)]">{greetingForHour(hour)}</p>
                 <h1 className="display-type mt-1 text-[34px] leading-[1.05] font-semibold tracking-[-0.02em] min-[560px]:text-[46px]">
                   One claim widens its source. Spot it.
                 </h1>
-                <div className="speech-bubble agent-line-in relative mt-3 max-w-[640px] border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3" aria-live="polite">
+                <div className="speech-bubble agent-line-in relative mt-3 w-fit border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3" aria-live="polite">
                   <p className="text-[15px] leading-relaxed text-[var(--text)]">
                     {agentNotice ?? 'I prove every step from live sources, and say so when I cannot. Try the sample, then hand me a real claim.'}
                   </p>
-                  <p className="micro-label mt-1 text-[var(--text-faint)]">Aletheia</p>
                 </div>
                 <SpotTheBreach onTryOwn={() => focusAskBox('paste')} />
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
@@ -2016,7 +1848,7 @@ export default function HomePage() {
           </section>
 
           {threads.length > 0 && (
-            <section id="recent-threads" className="mt-10" aria-label="Past conversations">
+            <section id="recent-threads" className="mt-6" aria-label="Past conversations">
               <div className="mb-1 flex items-center justify-between">
                 <h2 className="micro-label text-[var(--text-muted)]">Past conversations with Aletheia</h2>
                 <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
@@ -2024,7 +1856,7 @@ export default function HomePage() {
                 </span>
               </div>
               <div className="border border-[var(--border)] bg-[var(--surface)]">
-                {threads.map((thread) => {
+                {threads.slice(0, 5).map((thread) => {
                   const lastTurn = thread.turns[thread.turns.length - 1];
                   const srcCount = lastTurn?.sources.length ?? 0;
                   return (
@@ -2074,8 +1906,8 @@ export default function HomePage() {
         </main>
       ) : (
         <div className="flex flex-1 flex-col">
-          <main className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[var(--border)] px-4 pt-6 pb-12 md:px-6">
-            <div className="space-y-12">
+          <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
+            <div className="space-y-8">
               {activeThread.turns.map((turn, idx) => {
                 const isLastTurn = idx === activeThread.turns.length - 1;
                 return (
@@ -2119,7 +1951,7 @@ export default function HomePage() {
                             size={64}
                           />
                         </span>
-                        <div className="agent-line-in min-w-0 max-w-[760px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3" aria-live={isLastTurn ? 'polite' : undefined}>
+                        <div className="agent-line-in w-fit min-w-0 max-w-[min(760px,100%)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3" aria-live={isLastTurn ? 'polite' : undefined}>
                           <p className="micro-label mb-1 text-[var(--accent)]">Aletheia</p>
                           <p className="text-[16px] leading-relaxed text-[var(--text)]">
                             {agentLineForTurn(
@@ -2161,8 +1993,7 @@ export default function HomePage() {
                     </div>
                     {/* Query locks as the ledger header. */}
                     <div className="instrument-frame mb-4 border border-[var(--border-strong)] bg-[var(--surface)]">
-                      <TickRuler />
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] px-4 py-2">
+                                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] px-4 py-2">
                         <p className="micro-label text-[var(--accent)]">
                           {turn.kind === 'paste' ? 'Paste and check' : 'Query'}{' '}
                           {String(idx + 1).padStart(2, '0')}
@@ -2258,7 +2089,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <Footer />
+      <Footer hasSharedGroqKey={hasSharedGroqKey} ownKeySet={ownKeySet} />
       </div>
     </div>
   );

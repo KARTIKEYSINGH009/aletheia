@@ -166,7 +166,7 @@ export function ModelPicker({
             : 'Change model'
         }
         onClick={() => setOpen(!open)}
-        className="header-btn model-picker-btn max-w-[190px] min-w-0 disabled:cursor-not-allowed disabled:opacity-50"
+        className="header-btn model-picker-btn w-full min-w-0 justify-between disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className="min-w-0 truncate">
           <span className="text-[var(--text-muted)]">
@@ -191,7 +191,7 @@ export function ModelPicker({
           role="listbox"
           aria-label="Choose a model"
           onKeyDown={handlePanelKeyDown}
-          className="overlay-popover fixed top-[54px] right-3 z-50 max-h-[min(70vh,520px)] w-[min(330px,calc(100vw-24px))] overflow-y-auto rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] py-1.5"
+          className="overlay-popover absolute top-full left-0 z-50 mt-2 max-h-[min(70vh,520px)] w-[min(300px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 shadow-[var(--shadow-lift)]"
         >
           {groups.map((group, groupIdx) => (
             <div

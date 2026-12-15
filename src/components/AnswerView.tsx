@@ -268,7 +268,7 @@ function ReceiptCell({
     /* The void. No receipt exists, so the cell stays empty except for the
        exact queries that were searched. Nothing is invented to fill it. */
     return (
-      <div className="flex min-h-[96px] flex-col bg-[var(--void)] px-4 py-4">
+      <div className="flex min-h-[72px] flex-col bg-[var(--void)] px-4 py-4">
         <p className="meta-mono micro-label" style={{ color: statusColour(check.status) }}>
           No receipt
         </p>
@@ -1678,7 +1678,7 @@ export function AnswerView({
                   DuckDuckGo fallback, date filtering is limited.
                 </p>
               )}
-              {turn.searchStatus && <p className="font-mono text-[11.5px]">Search: {turn.searchStatus.providersTried.join(' -> ') || turn.searchStatus.provider}{turn.searchStatus.cached ? ' · cached' : ''}{turn.searchStatus.retries > 0 ? ` · ${turn.searchStatus.retries} retries` : ''}{turn.searchStatus.route ? ` · ${turn.searchStatus.route} route` : ''} · {turn.searchStatus.candidates} candidates · {turn.searchStatus.verified} verified</p>}
+              {turn.searchStatus && <p className="font-mono text-[11.5px]">Search: {turn.searchStatus.providersTried.join(' -> ') || turn.searchStatus.provider}{turn.searchStatus.cached ? ' · cached' : ''}{turn.searchStatus.retries > 0 ? ` · ${turn.searchStatus.retries} retries` : ''}{turn.searchStatus.route ? ` · ${turn.searchStatus.route} route` : ''} · {turn.searchStatus.candidates} candidates · {turn.searchStatus.verified} fetched</p>}
               {turn.statusNote && !turn.searchStatus && <p>{turn.statusNote}</p>}
             </div>
           )}

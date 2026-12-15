@@ -5,10 +5,10 @@ import { Github } from 'lucide-react';
 
 const REPO_URL = 'https://github.com/KARTIKEYSINGH009/aletheia';
 
-export function Footer() {
+export function Footer({ hasSharedGroqKey = null, ownKeySet = false }: { hasSharedGroqKey?: boolean | null; ownKeySet?: boolean }) {
   return (
     <footer className="border-t border-[var(--border-strong)]">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 border-x border-[var(--border)] px-4 py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6 md:px-6">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:gap-6 md:px-6">
         <div className="max-w-[520px]">
           <p className="micro-label text-[var(--text)]">Aletheia · follow the trail</p>
           <p className="mt-2 text-[13.5px] leading-[1.65] text-[var(--text-muted)]">
@@ -16,8 +16,13 @@ export function Footer() {
             admits what it cannot verify.
           </p>
           <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-faint)]">
-            Ready by default on a shared key. Your own key is optional and
-            is never stored on the server.
+            {ownKeySet
+              ? 'Using your own key, stored only in this browser. Extractive mode is ready keyless.'
+              : hasSharedGroqKey
+                ? 'Ready by default on a shared key. Your own key is optional and is never stored on the server.'
+                : hasSharedGroqKey === null
+                  ? 'Checking shared key availability. Extractive mode is ready keyless, and your own key is optional.'
+                  : 'No shared key is active. Extractive mode is ready keyless, and your own key is optional.'}
           </p>
         </div>
 

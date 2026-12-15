@@ -258,7 +258,7 @@ export function PipelineStatus({ turn, onOpenKeySettings }: PipelineStatusProps)
 
           {turn.status === 'completed' && turn.unsourcedWarning && (
             <div className="mt-2 border-t border-[var(--border)] pt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">
-              No verified sources were found. On hosted deployments DuckDuckGo
+              No fetched sources were found. On hosted deployments DuckDuckGo
               is often blocked. Add a free Tavily search key for reliable
               sources.{' '}
               {onOpenKeySettings && (

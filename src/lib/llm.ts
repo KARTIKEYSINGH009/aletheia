@@ -652,7 +652,7 @@ export async function* streamSynthesizedAnswer(
     '6. Check every step as you write it. If a step does not follow from the previous step or the sources, remove it and say so.',
     '7. Keep it clean and readable. Short sentences, plain words, clear headings. No emojis, no filler, no praise, no long rambling intro.',
     'GROUNDING RULES YOU MUST FOLLOW WITHOUT EXCEPTION:',
-    `8. Answer ONLY from the ${sources.length} verified sources provided below (numbered [1] through [${sources.length}]).`,
+    `8. Answer ONLY from the ${sources.length} fetched sources provided below (numbered [1] through [${sources.length}]).`,
     '9. Cite EVERY factual claim inline at the end of the clause or sentence using numeric brackets like [1] or [1][2].',
     `10. NEVER cite any number less than 1 or greater than ${sources.length}. NEVER invent a source, title, or URL.`,
     '11. If a detail is not supported by the provided sources, omit it or state clearly that the fetched sources do not cover it. Mark any claim you cannot verify as "Not verified by the fetched sources".',
@@ -821,7 +821,7 @@ export function buildExtractiveAnswer(query: string, sources: VerifiedSource[]):
     .filter((w) => w.length >= 3 && !stopWords.has(w));
 
   const lines: string[] = [
-    '> **Extractive mode (no LLM synthesis):** No LLM key is set for this run. Aletheia runs on your own keys — add one in the "Your API key" settings to use LLM synthesis. The findings below are extracted directly from the live web pages fetched for your query, with every statement linked to its verified source.',
+    '> **Extractive mode (no LLM synthesis):** No LLM synthesis in this run. Findings are extracted directly from live pages fetched for your query, linked to fetched sources. Values are shown as sources state them, so an approximate figure stays approximate.',
     '',
     '## Key Extracted Findings',
     '',
@@ -850,7 +850,7 @@ export function buildExtractiveAnswer(query: string, sources: VerifiedSource[]):
 
   if (sources.length > topSources.length) {
     lines.push('');
-    lines.push('## Additional Verified Sources');
+    lines.push('## Additional Fetched Sources');
     lines.push('');
     for (const source of sources.slice(topSources.length)) {
       const cleanSnippet = source.snippet.replace(/\s+/g, ' ').trim();

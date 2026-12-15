@@ -227,48 +227,8 @@
 
 /* ---- V2 futuristic polish: instrument frame, spine, verdict strip ---- */
 
-/* Corner brackets: registration marks that frame a panel as an instrument.
-   Two L-brackets (top-left, bottom-right) plus crosshair ticks via the
-   .reg-mark spans where a panel needs all four corners. Hairline only. */
-.instrument-frame {
-  position: relative;
-}
-.instrument-frame::before,
-.instrument-frame::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  z-index: 2;
-}
-.instrument-frame::before {
-  top: -1px;
-  left: -1px;
-  border-top: 2px solid var(--text);
-  border-left: 2px solid var(--text);
-}
-.instrument-frame::after {
-  right: -1px;
-  bottom: -1px;
-  border-right: 2px solid var(--text);
-  border-bottom: 2px solid var(--text);
-}
+ .instrument-frame { position: relative; }
 
-/* Crosshair registration mark at a panel corner. */
-.reg-mark {
-  position: relative;
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  flex: none;
-}
-.reg-mark::before,
-.reg-mark::after {
-  content: "";
-  position: absolute;
-  background-color: var(--border-strong);
-}
 .reg-mark::before {
   left: 50%;
   top: 0;
@@ -339,16 +299,6 @@
    prefers-reduced-motion block above disables all of it. Input is never
    blocked: animations are visual only, pointer events stay live. */
 
-/* Blueprint field: hairline coordinate grid, engineering paper for truth.
-   SVG data-URI grid (no gradient functions), aligned to 56px modules so it
-   lines up with the spine gutter width. */
-.blueprint-field {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M56 0H0V56' fill='none' stroke='%23b9cbd8' stroke-width='1'/%3E%3C/svg%3E");
-  background-size: 56px 56px;
-}
-:root[data-theme="dark"] .blueprint-field {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M56 0H0V56' fill='none' stroke='%23142030' stroke-width='1'/%3E%3C/svg%3E");
-}
 
 /* Boot sequence: staggered mechanical settle, delay via --d per element.
    Total under 900ms. Skippable by interaction because nothing is gated. */
@@ -613,15 +563,7 @@ button:active { transform: translateY(1px); }
 
 
 /* ---- V11 fox den: warm surfaces over the ledger bones ---- */
-.blueprint-field { background-image: none; }
-body {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23c65a1e' fill-opacity='0.05'%3E%3Cellipse cx='36' cy='42' rx='7' ry='6'/%3E%3Cellipse cx='24' cy='32' rx='3.4' ry='4.4' transform='rotate(-18 24 32)'/%3E%3Cellipse cx='33' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='42' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='50' cy='33' rx='3.4' ry='4.4' transform='rotate(18 50 33)'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 144px 144px;
-}
-:root[data-theme="dark"] body {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23f08a3c' fill-opacity='0.06'%3E%3Cellipse cx='36' cy='42' rx='7' ry='6'/%3E%3Cellipse cx='24' cy='32' rx='3.4' ry='4.4' transform='rotate(-18 24 32)'/%3E%3Cellipse cx='33' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='42' cy='28' rx='3.4' ry='4.6'/%3E%3Cellipse cx='50' cy='33' rx='3.4' ry='4.4' transform='rotate(18 50 33)'/%3E%3C/g%3E%3C/svg%3E");
-}
-.instrument-frame::before, .instrument-frame::after { display: none; }
+body { background-image: none; }
 .instrument-frame { border-radius: 22px; box-shadow: var(--shadow-soft); overflow: clip; }
 /*
   Metadata voice: IBM Plex Mono (--font-mono from layout), 10-11px,
@@ -675,6 +617,8 @@ button { font-weight: 600; }
 }
 .speech-bubble {
   position: relative;
+  width: fit-content;
+  max-width: 560px;
   border-radius: 20px;
   box-shadow: var(--shadow-soft);
 }
@@ -686,14 +630,9 @@ button { font-weight: 600; }
   border-bottom-left-radius: 4px;
 }
 @media (max-width: 767px) { .speech-bubble::before { display: none; } }
-.fox-dock { background: var(--forest); color: #fdf6e9; }
-:root[data-theme="dark"] .fox-dock { background: #141b13; }
-.fox-dock .micro-label, .fox-dock p { color: #cfe3c8 !important; }
-.trail-divider {
-  height: 14px; opacity: 0.55;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14' viewBox='0 0 56 14'%3E%3Cg fill='%23c65a1e'%3E%3Cellipse cx='10' cy='9' rx='3.6' ry='3'/%3E%3Cellipse cx='5' cy='5' rx='1.7' ry='2.2'/%3E%3Cellipse cx='10' cy='4' rx='1.7' ry='2.3'/%3E%3Cellipse cx='15' cy='5' rx='1.7' ry='2.2'/%3E%3C/g%3E%3C/svg%3E");
-  background-repeat: repeat-x; background-size: 56px 14px;
-}
+.fox-dock { background: var(--surface); color: var(--text); border-right: 1px solid var(--border); }
+:root[data-theme="dark"] .fox-dock { background: var(--surface); }
+.fox-dock .micro-label, .fox-dock p { color: var(--text-muted) !important; }
 
 /*
   Dock selection: translucent warm pill inset inside the dock on all
@@ -715,24 +654,22 @@ button { font-weight: 600; }
   height: var(--dock-pill-height, 54px);
   transform: translateY(var(--dock-pill-top, 7px));
   border-radius: 16px;
-  background: rgb(255 205 150 / 0.22);
-  border: 1px solid rgb(255 214 165 / 0.45);
-  box-shadow: inset 0 1px 0 rgb(255 246 233 / 0.3), 0 4px 14px rgb(0 0 0 / 0.16);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-soft);
   transition:
     transform 440ms cubic-bezier(0.34, 1.45, 0.64, 1),
     height 320ms cubic-bezier(0.2, 0, 0, 1);
   will-change: transform;
   pointer-events: none;
 }
-.fox-dock nav button { color: #d9e8cf; border: none; border-radius: 16px; margin: 0 14px; width: calc(100% - 28px); transition: color 160ms ease, transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1); }
+.fox-dock nav button { color: var(--text-muted); border: none; border-radius: 16px; margin: 0 14px; width: calc(100% - 28px); transition: color 160ms ease, transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1); }
 .fox-dock nav button svg { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .fox-dock nav button:active { transform: scale(0.96); }
-.fox-dock nav button:hover { background: rgb(253 246 233 / 0.09); color: #fffaf1; }
-.fox-dock nav button[aria-current="page"] { background: transparent; color: #ffd9a8; }
+.fox-dock nav button:hover { background: var(--surface-subtle); color: var(--text); }
+.fox-dock nav button[aria-current="page"] { background: transparent; color: var(--accent-hover); }
 .fox-dock nav button[aria-current="page"] svg { transform: scale(1.14); }
-.fox-dock nav button[aria-current="page"]:hover { background: rgb(255 214 165 / 0.08); }
+.fox-dock nav button[aria-current="page"]:hover { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .dock-selection, .dock-pill, .fox-dock nav button, .fox-dock nav button svg { transition: none; }
 }
@@ -917,10 +854,67 @@ body { transition: none; }
 
 /* Psychology craft mobile: one decision, hook above fold, no overflow */
 @media (max-width: 640px) {
-  .utility-controls { display: none; }
   .den-fox { transform: scale(0.68); margin: -26px 0 -30px; }
   html, body { overflow-x: clip; }
 }
 
 /* Desktop dock already carries Proof; header duplicate only on phone/tablet. */
 @media (min-width: 1024px) { .proof-header-btn { display: none !important; } }
+
+/* Visual sweep v22: clean solid canvas, no decorative geometry */
+html, body, .blueprint-field { background-image: none !important; }
+.speech-bubble { width: fit-content; max-width: 560px; }
+
+/* Sidebar v22: harmonised surface, smooth open/close, mobile drawer */
+.sidebar-shell {
+  position: fixed; inset: 0 auto 0 0; z-index: 50;
+  display: flex; width: min(280px, 86vw); height: 100dvh; flex-direction: column; flex-shrink: 0;
+  transform: translateX(-105%);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: var(--shadow-lift);
+}
+.sidebar-shell.sidebar-mobile-open { transform: translateX(0); }
+@media (min-width: 1024px) {
+  .sidebar-shell { position: sticky; top: 0; z-index: 40; transform: none; box-shadow: none; }
+  .sidebar-shell.sidebar-expanded { width: 248px; }
+  .sidebar-shell.sidebar-collapsed { width: 76px; }
+}
+.sidebar-expanded-only { transition: opacity 220ms ease, transform 320ms cubic-bezier(0.22,1,0.36,1); }
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-expanded-only { display: none !important; }
+}
+.sidebar-nav-item, .sidebar-action {
+  display: flex; align-items: center; gap: 10px; min-height: 48px;
+  margin: 0 12px; width: calc(100% - 24px); padding: 6px 12px;
+  border-radius: 14px; color: var(--text-muted); font-size: 14px; font-weight: 600;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease, padding 320ms ease;
+}
+.sidebar-action:hover { background: var(--surface-subtle); color: var(--text); }
+.sidebar-action:active, .sidebar-nav-item:active { transform: scale(0.98); }
+.sidebar-nav-label { font-size: 14px; font-weight: 600; }
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-nav-item, .sidebar-collapsed .sidebar-action {
+    flex-direction: column; gap: 2px; justify-content: center; padding: 6px 2px; margin: 0 8px; width: calc(100% - 16px);
+  }
+  .sidebar-collapsed .sidebar-nav-label { font-size: 10.5px; }
+  .sidebar-collapsed .dock-selection { right: 8px; left: 8px; }
+}
+.sidebar-controls, .sidebar-library { padding: 4px 16px 0; }
+.sidebar-library { display: flex; flex-direction: column; gap: 4px; }
+.sidebar-library .sidebar-action { margin: 0; width: 100%; }
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-library { padding: 4px 0 0; align-items: center; }
+  .sidebar-collapsed .sidebar-library .sidebar-action { width: calc(100% - 16px); }
+}
+.sidebar-group-label { margin: 18px 0 8px; color: var(--text-faint); }
+.sidebar-popover { position: absolute; left: calc(100% + 10px); top: 0; z-index: 50; box-shadow: var(--shadow-lift); }
+@media (max-width: 1023px) { .sidebar-popover { left: 0; top: calc(100% + 6px); } }
+.depth-track { display: flex; }
+.depth-btn { flex: 1; padding: 0 6px; }
+.model-picker-root { width: 100%; }
+.model-picker-btn { max-width: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-shell, .sidebar-expanded-only, .sidebar-nav-item, .sidebar-action { transition: none !important; }
+}
+
+@media (min-width: 1024px) { .sidebar-close-btn { display: none !important; } }

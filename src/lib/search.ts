@@ -66,7 +66,7 @@ const MAX_VERIFIED_SOURCES = 10;
 export interface SearchOptions {
   depth?: Depth;
   filters?: SearchFilters;
-  /** Cap on verified sources returned. Depth sets the default. */
+  /** Cap on fetched sources returned. Depth sets the default. */
   maxSources?: number;
   /** Cap on queries searched. Depth sets the default. */
   maxQueries?: number;
@@ -600,15 +600,20 @@ async function searchWikipedia(query: string, run: SearchRun): Promise<Candidate
       const titleLower = title.toLowerCase();
       const extractLower = extract.toLowerCase();
       let matched = 0;
+      let titleMatched = 0;
       let score = 0;
       for (const token of contentTokens) {
         const inTitle = titleLower.includes(token);
         const inExtract = extractLower.includes(token);
         if (inTitle || inExtract) matched += 1;
-        if (inTitle) score += 3;
+        if (inTitle) { titleMatched += 1; score += 3; }
         if (inExtract) score += 1;
       }
-      if (matched < Math.min(2, contentTokens.length)) continue;
+      // Tangential pages (e.g. BLEVE for liquid nitrogen) share generic
+      // words in the extract but no subject token in the title. Require
+      // a title subject match and majority content coverage.
+      if (titleMatched === 0) continue;
+      if (matched < Math.ceil(contentTokens.length * 0.6)) continue;
       const existing = byUrl.get(url);
       const rank = page.index ?? 99;
       if (!existing || score > existing.score) {
@@ -627,9 +632,9 @@ async function searchWikipedia(query: string, run: SearchRun): Promise<Candidate
     if (Array.from(byUrl.values()).some((c) => c.score >= 7)) break;
   }
 
-  const items = Array.from(byUrl.values())
-    .sort((a, b) => b.score - a.score || a.rank - b.rank)
-    .slice(0, 5)
+  const ranked = Array.from(byUrl.values()).sort((a, b) => b.score - a.score || a.rank - b.rank);
+  const topScore = ranked[0]?.score ?? 0;
+  const items = ranked.filter((c) => c.score >= topScore - 3).slice(0, 3)
     .map(({ score: _score, rank: _rank, ...item }) => item);
   if (items.length > 0) wikiCache.set(cacheKeyWiki, { at: Date.now(), items });
   return items;
@@ -859,7 +864,7 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
   if (live) return live;
   // The provider API already returned real fetched text (Wikipedia extract).
   // If the canonical page fetch is blocked, that fetched passage is still a
-  // verified source — unlike a search snippet, which is never enough alone.
+  // fetched source — unlike a search snippet, which is never enough alone.
   const prefetched = candidate.excerpt?.replace(/\s+/g, ' ').trim() ?? '';
   if (prefetched.length < 75) return null;
   let domain = '';
@@ -975,7 +980,7 @@ export async function searchAndVerifySourcesWithStatus(
     verified,
     sourcesUsed: verified,
     route,
-    note: verified > 0 ? `Search: ${Array.from(new Set(run.providersTried)).join(' -> ') || 'cache'}${run.cached ? ' (cached)' : ''}. ${verified} verified source${verified === 1 ? '' : 's'}${route ? `, ${route} route` : ''}.` : `Search found no verified sources via ${Array.from(new Set(run.providersTried)).join(' -> ') || 'no provider'}.`,
+    note: verified > 0 ? `Search: ${Array.from(new Set(run.providersTried)).join(' -> ') || 'cache'}${run.cached ? ' (cached)' : ''}. ${verified} fetched source${verified === 1 ? '' : 's'}${route ? `, ${route} route` : ''}.` : `Search found no fetched sources via ${Array.from(new Set(run.providersTried)).join(' -> ') || 'no provider'}.`,
   });
   const limits = DEPTH_LIMITS[options.depth ?? 'checked'];
   const maxSources = Math.min(
@@ -1080,7 +1085,7 @@ export async function searchAndVerifySourcesWithStatus(
   progress(
     'reading',
     candidates.length > 0
-      ? `Reading ${candidates.length} candidate ${candidates.length === 1 ? 'page' : 'pages'} to verify fetched text.`
+      ? `Reading ${candidates.length} candidate ${candidates.length === 1 ? 'page' : 'pages'} to read fetched text.`
       : 'No candidate pages from the first search pass.',
     candidates.length,
     0
@@ -1107,7 +1112,7 @@ export async function searchAndVerifySourcesWithStatus(
 
   for (let i = 0; i < candidates.length && verified.length < maxSources; i += batchSize) {
     await verifyBatch(candidates.slice(i, i + batchSize));
-    progress('reading', `Fetched and verified ${verified.length} of ${candidates.length} candidate pages so far.`, candidates.length, verified.length);
+    progress('reading', `Fetched ${verified.length} of ${candidates.length} candidate pages so far.`, candidates.length, verified.length);
   }
 
   // Rescue: candidates existed but none verified (bot-walls, dead pages), or
@@ -1129,9 +1134,9 @@ export async function searchAndVerifySourcesWithStatus(
       const wikiCandidates = await searchWikipedia(factualQuery, run);
       candidateCount += wikiCandidates.length;
       if (wikiCandidates.length > 0) {
-        progress('reading', `Reading ${wikiCandidates.length} Wikipedia ${wikiCandidates.length === 1 ? 'page' : 'pages'} to verify fetched text.`, candidateCount, 0);
+        progress('reading', `Reading ${wikiCandidates.length} Wikipedia ${wikiCandidates.length === 1 ? 'page' : 'pages'} to read fetched text.`, candidateCount, 0);
         await verifyBatch(wikiCandidates.slice(0, maxSources));
-        progress('reading', `Fetched and verified ${verified.length} Wikipedia source(s).`, candidateCount, verified.length);
+        progress('reading', `Fetched ${verified.length} Wikipedia source(s).`, candidateCount, verified.length);
       }
     }
   }
