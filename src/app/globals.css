@@ -750,6 +750,35 @@ button { font-weight: 600; }
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .header-divider { width: 1px; height: 24px; background: var(--border); flex: none; }
+/* Search + model controls on the header line: fixed compact widths so
+   status, depth, filters, model, theme and New thread share one line
+   at 1280px even with the sidebar expanded. */
+.header-controls { min-width: 0; }
+.header-controls .depth-track { width: 198px; flex: none; }
+.header-controls .depth-btn { flex: 1; padding: 0 4px; font-size: 12.5px; }
+.header-controls .filter-chip { height: 36px; padding: 0 9px; font-size: 12.5px; }
+.header-controls .header-model { width: 168px; flex: 0 1 168px; }
+.header-controls .model-picker-btn { width: 100%; max-width: 168px; }
+@media (min-width: 768px) {
+  /* Model menu opens leftwards from the header's right side. */
+  .header-controls .model-picker-root .overlay-popover { left: auto; right: 0; }
+}
+@media (max-width: 1023px) {
+  /* Mobile header: status row plus one scroll-safe controls row,
+     indented past the sidebar edge handle so nothing overlaps it. */
+  .header-controls {
+    flex-wrap: nowrap; overflow-x: auto; padding-left: 36px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .header-controls::-webkit-scrollbar { display: none; }
+  .header-controls .utility-controls { flex-wrap: nowrap; flex: none; }
+  .header-controls .filter-chip, .header-controls .header-model { flex: none; }
+}
+@media (max-width: 420px) {
+  .header-controls .depth-track { width: 186px; }
+  .header-controls .header-model { width: 156px; flex-basis: 156px; }
+  .header-controls .model-picker-btn { max-width: 156px; }
+}
 .depth-track {
   position: relative; display: inline-flex; align-items: center;
   padding: 3px; border-radius: 999px;
@@ -918,13 +947,18 @@ html, body, .blueprint-field { background-image: none !important; }
   transition:
     left var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
     top var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 140ms ease, color 140ms ease;
+    background-color 220ms ease, border-color 200ms ease, color 200ms ease;
 }
 @media (min-width: 1024px) {
   .sidebar-collapsed .sidebar-toggle-btn { left: calc(50% - 18px); top: 58px; }
 }
-.sidebar-toggle-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.sidebar-toggle-btn:hover, .sidebar-toggle-btn:focus-visible {
+  background: var(--surface-subtle); border-color: var(--accent-border); color: var(--text);
+}
+.sidebar-toggle-btn svg { transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sidebar-toggle-btn:hover svg, .sidebar-toggle-btn:focus-visible svg { transform: scale(1.12); }
 .sidebar-toggle-btn:active { color: var(--accent); }
+.sidebar-toggle-btn:active svg { transform: scale(0.94); transition-duration: 120ms; }
 .sidebar-toggle-btn:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
@@ -1055,21 +1089,59 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
 }
 
 .fox-dock .sidebar-nav-item, .fox-dock .sidebar-action {
-  display: flex; align-items: center; gap: 10px; height: 54px; min-height: 54px;
+  position: relative;
+  display: flex; align-items: center; gap: 10px; height: 44px; min-height: 44px;
   margin: 0 12px; width: calc(100% - 24px); padding: 6px 12px 6px 16px;
   border-radius: 14px; color: var(--text-muted); font-size: 14px; font-weight: 600;
   overflow: hidden;
-  transition: background-color 160ms ease, color 160ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 220ms ease, color 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.sidebar-action:hover, .sidebar-nav-item:hover { background: var(--surface-subtle); color: var(--text); transform: translateX(1px); }
-.sidebar-action:active, .sidebar-nav-item:active { transform: scale(0.98); }
-.sidebar-nav-item svg, .sidebar-action > svg { flex-shrink: 0; }
+/* One hover animation for every sidebar item (nav + library, expanded
+   and collapsed): accent edge slides in from the left, background fades,
+   row shifts 2px (label rides along), icon nudges. Focus-visible matches
+   hover so keyboard users get the same feedback. */
+.fox-dock .sidebar-nav-item::before, .fox-dock .sidebar-action::before {
+  content: ""; position: absolute; left: 0; top: 50%;
+  width: 3px; height: 30px; border-radius: 999px;
+  background: var(--accent); opacity: 0;
+  transform: translate(-4px, -50%) scaleY(0.4);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  pointer-events: none;
+}
+.fox-dock .sidebar-nav-item:hover, .fox-dock .sidebar-action:hover,
+.fox-dock .sidebar-nav-item:focus-visible, .fox-dock .sidebar-action:focus-visible {
+  background: var(--surface-subtle); color: var(--text); transform: translateX(2px);
+}
+.fox-dock .sidebar-nav-item:hover::before, .fox-dock .sidebar-action:hover::before,
+.fox-dock .sidebar-nav-item:focus-visible::before, .fox-dock .sidebar-action:focus-visible::before {
+  opacity: 1; transform: translate(0, -50%) scaleY(1);
+}
+/* Active nav keeps its selection pill distinct: hover tints over it
+   translucently instead of covering it with the plain hover fill. */
+.fox-dock .sidebar-nav-item[aria-current="page"]:hover,
+.fox-dock .sidebar-nav-item[aria-current="page"]:focus-visible {
+  background: color-mix(in srgb, var(--accent-subtle) 55%, transparent);
+  color: var(--accent-hover);
+}
+.fox-dock .sidebar-nav-item:active, .fox-dock .sidebar-action:active {
+  transform: translateX(2px) scale(0.98);
+  transition-duration: 120ms;
+}
+.fox-dock .sidebar-nav-item > svg, .fox-dock .sidebar-action > svg {
+  flex-shrink: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fox-dock .sidebar-nav-item:hover > svg, .fox-dock .sidebar-action:hover > svg,
+.fox-dock .sidebar-nav-item:focus-visible > svg, .fox-dock .sidebar-action:focus-visible > svg {
+  transform: translateX(2px) scale(1.08);
+}
+.fox-dock .sidebar-nav-item[aria-current="page"]:hover > svg,
+.fox-dock .sidebar-nav-item[aria-current="page"]:focus-visible > svg {
+  transform: translateX(2px) scale(1.14);
+}
 .sidebar-nav-label { font-size: 14px; font-weight: 600; }
 .sidebar-controls, .sidebar-library { padding-left: 16px; padding-right: 16px; }
 .sidebar-library { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 0; }
-/* Library hover is distinct from the nav selection pill: a quiet accent
-   edge inside the row, never a filled pill. */
-.sidebar-library .sidebar-action:hover { box-shadow: inset 2px 0 0 var(--accent); }
 
 /* Collapsed group separator: hairline with a centre dot between the nav
    group and the library group. Hidden when expanded (labels do the job)
@@ -1091,8 +1163,83 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
   }
 }
 .sidebar-library .sidebar-action { margin: 0; width: 100%; }
+/* Essential options: New chat primary, Search, recent trails, bottom
+   utility. Same hover animation as every sidebar item. */
+.fox-dock .sidebar-search-btn { margin-top: 6px; height: 42px; min-height: 42px; }
+.fox-dock .sidebar-new-chat {
+  margin: 8px 12px 4px; height: 42px; min-height: 42px;
+  background: var(--accent-subtle); color: var(--accent-hover);
+  border: 1px solid var(--accent-border);
+}
+.fox-dock .sidebar-new-chat:hover, .fox-dock .sidebar-new-chat:focus-visible {
+  background: color-mix(in srgb, var(--accent-subtle) 70%, var(--accent) 18%);
+  color: var(--accent-hover);
+}
+.sidebar-nav-group-label { margin: 10px 0 4px; padding-left: 16px; }
+.sidebar-kbd {
+  display: inline-flex; align-items: center; padding: 2px 7px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--surface-subtle); color: var(--text-muted);
+  font-family: var(--font-mono, monospace); font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.fox-dock .sidebar-action[aria-disabled="true"] { opacity: 0.55; }
+.sidebar-recent { padding: 0 12px; }
+.sidebar-recent-inner { width: 216px; }
+.sidebar-recent .sidebar-group-label { margin: 12px 0 4px; }
+.sidebar-recent-empty { padding: 0 4px 4px; font-size: 12.5px; line-height: 1.45; color: var(--text-faint); }
+.sidebar-recent-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 34px;
+  padding: 0 10px; border-radius: 10px; border: none; background: transparent;
+  color: var(--text-muted); font-size: 13px; font-weight: 550; cursor: pointer; text-align: left;
+  transition: background-color 220ms ease, color 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sidebar-recent-item:hover, .sidebar-recent-item:focus-visible {
+  background: var(--surface-subtle); color: var(--text); transform: translateX(2px);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.sidebar-recent-item[aria-current="true"] { background: var(--accent-subtle); color: var(--accent-hover); }
+.sidebar-recent-item:active { transform: translateX(2px) scale(0.98); }
+@media (min-width: 1024px) {
+  .sidebar-recent {
+    max-height: 280px; opacity: 1; visibility: visible; overflow: hidden;
+    transition: max-height var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 260ms ease 125ms, visibility 0s linear 0s;
+  }
+  .sidebar-collapsed .sidebar-recent {
+    max-height: 0; opacity: 0; visibility: hidden;
+    transition: max-height var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 150ms ease 0ms, visibility 0s linear 260ms;
+  }
+  .sidebar-collapsed .sidebar-group-label { max-height: 0; margin-top: 4px; margin-bottom: 0; }
+}
+.sidebar-bottom {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.fox-dock .sidebar-bottom-btn { margin: 0; width: 100%; height: 44px; min-height: 44px; padding: 6px 10px 6px 14px; }
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-bottom { grid-template-columns: 1fr; justify-items: center; }
+  .sidebar-collapsed .sidebar-bottom-btn { width: 52px; padding: 6px 0 6px 16px; }
+}
+.sidebar-overlay-panel { animation: sidebar-overlay-in 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes sidebar-overlay-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+.sidebar-search-result {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
+  padding: 8px 10px; border-radius: 12px; border: none; background: transparent;
+  color: var(--text-soft); font-size: 14px; font-weight: 550; cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sidebar-search-result:hover, .sidebar-search-result:focus-visible {
+  background: var(--surface-subtle); color: var(--text); transform: translateX(2px);
+  box-shadow: inset 3px 0 0 var(--accent); outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-overlay-panel { animation: none; }
+  .sidebar-recent, .sidebar-recent-item, .sidebar-search-result { transition: none !important; }
+}
 .sidebar-group-label {
-  margin: 18px 0 8px; color: var(--text-faint); max-height: 24px;
+  margin: 14px 0 6px; color: var(--text-faint); max-height: 24px;
   transition: max-height 380ms cubic-bezier(0.32, 0.72, 0, 1), margin 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (min-width: 1024px) {
@@ -1119,6 +1266,8 @@ span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
   .sidebar-top, .sidebar-toggle-btn, .sidebar-edge-handle, .sidebar-group-sep,
   .sidebar-expanded-only, .sidebar-nav-label, .sidebar-controls,
   .sidebar-controls-inner > *, .sidebar-nav-item, .sidebar-action,
+  .sidebar-nav-item::before, .sidebar-action::before,
+  .sidebar-nav-item > svg, .sidebar-action > svg, .sidebar-toggle-btn svg,
   .sidebar-group-label, .fox-dock .dock-selection, .sidebar-wordmark-letter {
     transition: none !important; transition-delay: 0s !important;
   }

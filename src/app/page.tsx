@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, ClipboardPaste, Clock, FileText, History, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, Plus, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, Plus, Search, ShieldCheck, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -235,10 +235,9 @@ function UtilityControls({
 }) {
   const depthIndex = Math.max(0, DEPTH_OPTIONS.findIndex((o) => o.id === depth));
   return (
-    <div className="utility-controls flex w-full flex-col items-stretch gap-3">
-      <div className="flex w-full items-center" role="group" aria-label="Depth">
-        
-        <span className="depth-track w-full">
+    <div className="utility-controls flex flex-wrap items-center gap-2">
+      <div className="flex items-center" role="group" aria-label="Depth">
+        <span className="depth-track">
           <span
             aria-hidden="true"
             className="depth-thumb"
@@ -693,7 +692,7 @@ export default function HomePage() {
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
   const [hasSharedGroqKey, setHasSharedGroqKey] = useState<boolean | null>(null);
   const [searchProviders, setSearchProviders] = useState<string[]>([]);
-  const [activeOverlay, setActiveOverlay] = useState<'threads' | 'model' | 'keys' | 'memory' | null>(null);
+  const [activeOverlay, setActiveOverlay] = useState<'threads' | 'model' | 'keys' | 'memory' | 'shortcuts' | 'search' | null>(null);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   /* No motion until the saved state is applied, so a saved collapsed
@@ -753,6 +752,7 @@ export default function HomePage() {
   const [listening, setListening] = useState<boolean>(false);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [agentNotice, setAgentNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [hour, setHour] = useState<number>(12);
   const spokenTurnRef = useRef<string | null>(null);
   useEffect(() => {
@@ -760,6 +760,26 @@ export default function HomePage() {
     try { setVoiceOn(localStorage.getItem('aletheia.voice.v1') === 'on'); } catch { /* ignore */ }
   }, []);
   useEffect(() => { setShowAvatarSheet(window.location.search.includes('avatar-states=1')); }, []);
+
+  /* ? opens keyboard shortcuts (never while typing); Esc closes it. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchQuery('');
+        setActiveOverlay((prev) => (prev === 'search' ? null : 'search'));
+      } else if (e.key === '?' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setActiveOverlay((prev) => (prev === 'shortcuts' ? null : 'shortcuts'));
+      } else if (e.key === 'Escape') {
+        setActiveOverlay((prev) => (prev === 'shortcuts' || prev === 'search' ? null : prev));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
@@ -1280,6 +1300,45 @@ export default function HomePage() {
     stopActiveStream();
     setMainView('ask');
     setActiveThreadId(null);
+    setAgentNotice(null);
+  };
+
+  /* Export the current trail as Markdown: downloads a .md file and
+     copies the same text. Fresh state explains instead of faking it. */
+  const handleExportTrail = async () => {
+    setMobileSidebarOpen(false);
+    if (!activeThread || activeThread.turns.length === 0) {
+      setMainView('ask');
+      setAgentNotice('Nothing to export yet. Ask me something or paste a claim, then export the trail from here.');
+      return;
+    }
+    const lines: string[] = [
+      `# ${activeThread.title}`,
+      '',
+      `Exported from Aletheia on ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.`,
+      '',
+    ];
+    for (const turn of activeThread.turns) {
+      lines.push(`## ${turn.kind === 'paste' ? 'Pasted for checking' : 'Question'}`, '', turn.query, '');
+      if (turn.answer) lines.push('### Answer', '', turn.answer, '');
+      if (turn.sources.length > 0) {
+        lines.push('### Sources', '');
+        for (const source of turn.sources) {
+          lines.push(`- [${source.title || source.domain}](${source.url})`);
+        }
+        lines.push('');
+      }
+    }
+    const markdown = lines.join('\n');
+    const slug = activeThread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'trail';
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `aletheia-${slug}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    try { await navigator.clipboard.writeText(markdown); } catch { /* download already done */ }
+    setAgentNotice('Trail exported as Markdown, and copied to your clipboard.');
   };
 
   const handleOpenThread = (threadId: string) => {
@@ -1486,7 +1545,17 @@ export default function HomePage() {
           <button ref={sidebarToggleRef} type="button" onClick={toggleSidebar} aria-controls="aletheia-sidebar" aria-expanded={isMobileSidebar ? mobileSidebarOpen : sidebarExpanded} aria-label={isMobileSidebar ? 'Close sidebar' : sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title={isMobileSidebar ? 'Close sidebar' : sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'} className="sidebar-toggle-btn"><span className={`sidebar-toggle-icon ${!isMobileSidebar && !sidebarExpanded ? 'sidebar-toggle-collapsed' : ''}`}><PanelLeft className="h-4 w-4" aria-hidden="true" /></span></button>
         </div>
         <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-visible px-0 pb-4">
-          <nav ref={dockNavRef} aria-label="Main sections" className="relative flex flex-col gap-[6px] pt-[6px]">
+          <button type="button" onClick={() => { setSearchQuery(''); setActiveOverlay('search'); setMobileSidebarOpen(false); }} aria-haspopup="dialog" aria-expanded={activeOverlay === 'search'} aria-label="Search trails and actions" title="Search trails and actions (Ctrl+K)" className="sidebar-action sidebar-search-btn">
+            <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="sidebar-expanded-only flex-1 text-left">Search</span>
+            <span className="sidebar-expanded-only"><kbd className="sidebar-kbd">Ctrl K</kbd></span>
+          </button>
+          <button type="button" onClick={() => { handleNewThread(); setMobileSidebarOpen(false); focusAskBox('ask'); }} aria-label="New chat" title="Start a new chat" className="sidebar-action sidebar-new-chat">
+            <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="sidebar-expanded-only flex-1 text-left">New chat</span>
+          </button>
+          <p className="micro-label sidebar-group-label sidebar-nav-group-label sidebar-expanded-only">Navigation</p>
+          <nav ref={dockNavRef} aria-label="Main sections" className="relative flex flex-col gap-[6px]">
             <span aria-hidden="true" className="dock-selection" style={{ ['--dock-pill-top' as string]: `${dockPill.top}px`, ['--dock-pill-height' as string]: `${dockPill.height}px` }} />
             {railItems.map((item, idx) => (
               <button ref={(el) => { dockBtnRefs.current[idx] = el; }} key={item.plain} title={item.plain} aria-label={item.plain} type="button" onClick={item.action} aria-current={railIndex === idx ? 'page' : undefined} style={{ ['--sidebar-stagger' as string]: `${idx * 45}ms` }} className="dock-item sidebar-nav-item relative z-[1] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]">
@@ -1496,18 +1565,26 @@ export default function HomePage() {
             ))}
           </nav>
 
+          {/* Recent trails: real saved threads, expanded sidebar only. */}
+          <div className="sidebar-recent" aria-label="Recent trails">
+            <div className="sidebar-recent-inner">
+              <p className="micro-label sidebar-group-label">Recent trails</p>
+              {threads.length === 0 ? (
+                <p className="sidebar-recent-empty">No trails yet.</p>
+              ) : (
+                [...threads].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4).map((thread) => (
+                  <button key={thread.id} type="button" onClick={() => { handleOpenThread(thread.id); setMobileSidebarOpen(false); }} aria-current={thread.id === activeThreadId ? 'true' : undefined} title={thread.title} className="sidebar-recent-item">
+                    <MessagesSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-left">{thread.title}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
           {/* Collapsed rail group break: nav above, library below.
               Expanded state uses the Search/Model/Library labels instead. */}
           <div aria-hidden="true" className="sidebar-group-sep"><span /></div>
-
-          <div className="sidebar-controls" inert={!sidebarExpanded && !mobileSidebarOpen}>
-            <div className="sidebar-controls-inner">
-              <p className="micro-label sidebar-group-label">Search</p>
-              <UtilityControls depth={depth} setDepth={confirmDepth} filters={filters} setFilters={confirmFilters} />
-              <p className="micro-label sidebar-group-label">Model</p>
-              <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
-            </div>
-          </div>
 
           <div className="sidebar-library">
             <p className="micro-label sidebar-group-label sidebar-expanded-only">Library</p>
@@ -1536,27 +1613,152 @@ export default function HomePage() {
             <button type="button" onClick={() => { openMemory(); setMobileSidebarOpen(false); }} aria-haspopup="dialog" aria-expanded={memoryOpen} aria-label="Memory" className="sidebar-action" title="What Aletheia remembers" style={{ ['--sidebar-stagger' as string]: '195ms' }}>
               <Brain className="h-5 w-5 shrink-0" aria-hidden="true" /><span className="sidebar-expanded-only flex-1 text-left">Memory</span>
             </button>
-            <button type="button" onClick={() => { setSettingsOpen(true); setMobileSidebarOpen(false); }} aria-label="Keys" className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '240ms' }} title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'}>
-              <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="sidebar-expanded-only flex-1 text-left">Keys</span>
-              <span className={`sidebar-expanded-only text-[12px] ${keysSet ? 'text-[var(--verified)]' : 'text-[var(--warning)]'}`}>{ownKeySet ? 'your key' : hasSharedGroqKey ? 'ready' : hasSharedGroqKey === null ? 'checking' : 'not set'}</span>
+          </div>
+
+          <div aria-hidden="true" className="sidebar-group-sep"><span /></div>
+
+          <div className="sidebar-library sidebar-tools">
+            <p className="micro-label sidebar-group-label sidebar-expanded-only">Tools</p>
+            <button type="button" onClick={handleExportTrail} aria-label="Export trail" aria-disabled={!activeThread} title={activeThread ? 'Download this trail as Markdown and copy it' : 'Ask something first, then export the trail'} className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '285ms' }}>
+              <Download className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="sidebar-expanded-only flex-1 text-left">Export trail</span>
+            </button>
+            <button type="button" onClick={() => { openProof(); setMobileSidebarOpen(false); }} aria-label="How it works" title="How Aletheia proves every step" className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '330ms' }}>
+              <CircleHelp className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="sidebar-expanded-only flex-1 text-left">How it works</span>
+            </button>
+            <button type="button" onClick={() => { setActiveOverlay('shortcuts'); setMobileSidebarOpen(false); }} aria-haspopup="dialog" aria-expanded={activeOverlay === 'shortcuts'} aria-label="Keyboard shortcuts" title="Keyboard shortcuts ( ? )" className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '375ms' }}>
+              <Keyboard className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="sidebar-expanded-only flex-1 text-left">Shortcuts</span>
+              <span className="sidebar-expanded-only text-[12px] text-[var(--text-faint)]">?</span>
             </button>
           </div>
+        </div>
+        {/* Bottom utility: theme and Keys, pinned under the scroll area. */}
+        <div className="sidebar-bottom">
+          <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'} className="sidebar-action sidebar-bottom-btn">
+            {theme === 'dark' ? <Sun className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Moon className="h-5 w-5 shrink-0" aria-hidden="true" />}
+            <span className="sidebar-expanded-only flex-1 text-left">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+          <button type="button" onClick={() => { setSettingsOpen(true); setMobileSidebarOpen(false); }} aria-label="Keys" title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'} className="sidebar-action sidebar-bottom-btn">
+            <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="sidebar-expanded-only flex-1 text-left">Keys</span>
+            <span aria-hidden="true" title={ownKeySet ? 'Your key is set' : hasSharedGroqKey ? 'Shared key ready' : 'No key set'} className="sidebar-expanded-only h-2 w-2 shrink-0 rounded-full" style={{ background: keysSet ? 'var(--verified)' : 'var(--warning)' }} />
+          </button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}>
       <header className="header-bar sticky top-0 z-30 shrink-0">
-        <div className="mx-auto flex w-full max-w-[1360px] items-center gap-2 px-3 py-2.5 md:px-6">
-          <span className="hidden items-center gap-1.5 min-[560px]:inline-flex" aria-live="polite">
+        <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 md:px-6">
+          <span className="inline-flex shrink-0 items-center gap-1.5" aria-live="polite">
             <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
             <span className="text-[12.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">{listening ? 'Listening to you' : speaking ? 'Speaking' : systemState === 'IDLE' ? 'Ready when you are' : systemState === 'SEARCHING' ? 'Searching live sources' : systemState === 'DEEP PASS' ? 'Digging deeper' : systemState === 'FAULT' ? 'That run broke' : 'Checking claims'}</span>
           </span>
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} className="header-btn shrink-0 !px-0 w-9 justify-center"><span key={theme} className="theme-flip">{theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}</span></button>
-            {activeThread && <button type="button" onClick={handleNewThread} className="header-btn header-new-thread shrink-0"><Plus className="h-3.5 w-3.5" aria-hidden="true" /><span className="hidden min-[560px]:inline">New thread</span><span className="min-[560px]:hidden">New</span></button>}
+          {/* Search depth, filters and model live on the header line;
+              on small screens they wrap to a compact row below status. */}
+          <div className="header-controls order-3 flex basis-full flex-wrap items-center gap-2 lg:order-none lg:ml-auto lg:basis-auto">
+            <UtilityControls depth={depth} setDepth={confirmDepth} filters={filters} setFilters={confirmFilters} />
+            <span aria-hidden="true" className="header-divider hidden xl:block" />
+            <div className="header-model min-w-0">
+              <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
+            </div>
           </div>
         </div>
       </header>
+
+      {activeOverlay === 'search' && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const actions = [
+          { label: 'New chat', hint: 'Start fresh', run: () => { handleNewThread(); focusAskBox('ask'); } },
+          { label: 'Ask a question', hint: 'Checked ledger out', run: () => focusAskBox('ask') },
+          { label: 'Paste and check', hint: 'Claim by claim diff', run: () => focusAskBox('paste') },
+          { label: 'Proof', hint: 'How I prove it', run: () => openProof() },
+          { label: 'Export trail', hint: 'Markdown download and copy', run: () => { void handleExportTrail(); } },
+          { label: 'Memory', hint: 'What I am carrying', run: () => openMemory() },
+          { label: 'Keys', hint: 'Your own API key, optional', run: () => setSettingsOpen(true) },
+          { label: 'Keyboard shortcuts', hint: '?', run: () => setActiveOverlay('shortcuts') },
+          { label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Theme', run: () => toggleTheme() },
+        ].filter((a) => !q || `${a.label} ${a.hint}`.toLowerCase().includes(q));
+        const matchedThreads = [...threads]
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .filter((t) => !q || t.title.toLowerCase().includes(q) || t.turns.some((turn) => turn.query.toLowerCase().includes(q)))
+          .slice(0, 6);
+        const runFirst = () => {
+          const first = matchedThreads[0]
+            ? () => handleOpenThread(matchedThreads[0].id)
+            : actions[0]?.run;
+          if (first) { setActiveOverlay(null); first(); }
+        };
+        return (
+          <div className="overlay-scrim-wrap fixed inset-0 z-50 flex items-start justify-center px-3 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search trails and actions">
+            <button type="button" aria-label="Close search" onClick={() => setActiveOverlay(null)} className="absolute inset-0 bg-[var(--overlay)]" />
+            <div className="sidebar-overlay-panel relative w-full max-w-[560px] overflow-hidden rounded-[20px] border border-[var(--border-strong)] bg-[var(--surface)] shadow-[var(--shadow-lift)]">
+              <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">
+                <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                <input autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runFirst(); } }} placeholder="Search trails and actions" aria-label="Search trails and actions" className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)]" />
+                <kbd className="sidebar-kbd">Esc</kbd>
+              </div>
+              <div className="max-h-[min(56vh,460px)] overflow-y-auto p-2">
+                {matchedThreads.length > 0 && (
+                  <>
+                    <p className="micro-label px-2 pt-1 pb-1.5 text-[var(--text-faint)]">Trails</p>
+                    {matchedThreads.map((thread) => (
+                      <button key={thread.id} type="button" onClick={() => { setActiveOverlay(null); handleOpenThread(thread.id); }} className="sidebar-search-result">
+                        <MessagesSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 truncate text-left">{thread.title}</span>
+                        <span className="shrink-0 text-[11px] text-[var(--text-faint)]">{formatRelativeDate(thread.updatedAt)}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {actions.length > 0 && (
+                  <>
+                    <p className="micro-label px-2 pt-2 pb-1.5 text-[var(--text-faint)]">Actions</p>
+                    {actions.map((action) => (
+                      <button key={action.label} type="button" onClick={() => { setActiveOverlay(null); action.run(); }} className="sidebar-search-result">
+                        <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 truncate text-left">{action.label}</span>
+                        <span className="shrink-0 text-[11px] text-[var(--text-faint)]">{action.hint}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {matchedThreads.length === 0 && actions.length === 0 && (
+                  <p className="px-2 py-6 text-center text-[13px] text-[var(--text-muted)]">Nothing matches. Try a trail title or an action like Export.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {activeOverlay === 'shortcuts' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-3" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+          <button type="button" aria-label="Close shortcuts" onClick={() => setActiveOverlay(null)} className="absolute inset-0 bg-[var(--overlay)]" />
+          <div className="sidebar-overlay-panel relative w-full max-w-[440px] rounded-[20px] border border-[var(--border-strong)] bg-[var(--surface)] p-5 shadow-[var(--shadow-lift)]">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="display-type text-[20px] font-bold text-[var(--text)]">Keyboard shortcuts</h2>
+              <button autoFocus type="button" onClick={() => setActiveOverlay(null)} aria-label="Close" className="sidebar-toggle-btn !static"><X className="h-4 w-4" aria-hidden="true" /></button>
+            </div>
+            <dl className="mt-4 flex flex-col gap-2.5 text-[13.5px] text-[var(--text-soft)]">
+              {[
+                ['Ctrl K', 'Search trails and actions'],
+                ['?', 'This shortcuts panel'],
+                ['Enter', 'Run the question'],
+                ['Shift Enter', 'New line in the ask box'],
+                ['J / K', 'Move between claim rows'],
+                ['Arrow keys', 'Move between claim rows'],
+                ['Esc', 'Close panels and drawers'],
+              ].map(([keys, what]) => (
+                <div key={keys} className="flex items-center justify-between gap-4">
+                  <dt><kbd className="sidebar-kbd">{keys}</kbd></dt>
+                  <dd className="text-right">{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
 
       <ApiKeySettings
         open={settingsOpen}
