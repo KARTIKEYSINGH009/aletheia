@@ -128,9 +128,10 @@ export async function POST(request: NextRequest) {
       ? body.byoTavilyKey.trim().slice(0, 512)
       : '';
 
-  const provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey);
+  const byoCloudflareAccountId = typeof body.byoCloudflareAccountId === 'string' ? body.byoCloudflareAccountId.trim().slice(0, 128) : '';
+  let provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey, { cloudflareAccountId: byoCloudflareAccountId });
 
-  // Owner's server key (Groq by default) powers visitors with no own key.
+  // Server free provider stack powers visitors with no own key.
   // Visitor BYO key always overrides inside resolveProvider and skips these
   // shared-key protections. Server key itself is env-only, never sent out.
   if (provider && !provider.byo) {
@@ -148,22 +149,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Paste and Check works without a model key (extractive claim split), so
-  // the missing-key failure only applies to Ask mode.
-  if (kind === 'ask' && !wantsExtractive && !provider) {
-    return Response.json(
-      {
-        error:
-          'No LLM API key is available right now. Add your own key in Keys (Groq, OpenRouter, Anthropic, or Llama API), or run clearly labelled extractive mode using live web sources.',
-        code: 'MISSING_API_KEY',
-        canUseExtractive: true,
-        status: 'error',
-        sourcesUsed: 0,
-        followups: [],
-      },
-      { status: 503 }
-    );
-  }
+  // No provider key is not an error: Ask and Paste both finish in clearly labelled extractive mode.
 
   const encoder = new TextEncoder();
   const searchOptions = { depth, filters };
@@ -268,6 +254,7 @@ export async function POST(request: NextRequest) {
               : 'No sources fetched, so the extractive answer can only say so.'
         );
 
+        try {
         if (provider && depth === 'deep' && verifiedSources.length > 0) {
           // Deep: draft first, audit the draft in code, then run a second
           // targeted search for weak or missing steps before final render.
@@ -352,6 +339,14 @@ export async function POST(request: NextRequest) {
           for (let i = 0; i < extractiveMarkdown.length; i += chunkSize) {
             send('delta', { text: extractiveMarkdown.slice(i, i + chunkSize) });
           }
+        }
+        } catch (err) {
+          if (!provider || provider.byo || fullAnswer.trim()) throw err;
+          send('status', { message: 'Every free provider failed or hit its limit. Falling back to extractive mode from fetched sources.', sourcesUsed });
+          provider = null;
+          const extractiveMarkdown = buildExtractiveAnswer(query, verifiedSources);
+          fullAnswer = extractiveMarkdown;
+          for (let i = 0; i < extractiveMarkdown.length; i += 48) send('delta', { text: extractiveMarkdown.slice(i, i + 48) });
         }
 
         if (provider && fullAnswer && verifiedSources.length > 0) {

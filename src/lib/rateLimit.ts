@@ -1,5 +1,5 @@
 /**
- * Protection for the owner's server Groq key.
+ * Protection for the owner's server free provider stack.
  * In-memory counters: per server instance, resets on redeploy/cold start.
  * Honest limit, not a billing guarantee. Env configurable:
  *  SERVER_KEY_RATE_PER_MINUTE  per IP, default 6
@@ -7,6 +7,7 @@
  *  SERVER_KEY_DAILY_TOTAL      default 400
  *  SERVER_KEY_MAX_ASK_CHARS    default 1000
  *  SERVER_KEY_MAX_PASTE_CHARS  default 4000
+ *  SERVER_KEY_MAX_OUTPUT_TOKENS default 1200
  */
 function envInt(name: string, fallback: number): number {
   const raw = Number(process.env[name]);
@@ -19,6 +20,7 @@ export interface ServerKeyLimits {
   dailyTotal: number;
   maxAskChars: number;
   maxPasteChars: number;
+  maxOutputTokens: number;
 }
 
 export function serverKeyLimits(): ServerKeyLimits {
@@ -28,6 +30,7 @@ export function serverKeyLimits(): ServerKeyLimits {
     dailyTotal: envInt('SERVER_KEY_DAILY_TOTAL', 400),
     maxAskChars: envInt('SERVER_KEY_MAX_ASK_CHARS', 1000),
     maxPasteChars: envInt('SERVER_KEY_MAX_PASTE_CHARS', 4000),
+    maxOutputTokens: envInt('SERVER_KEY_MAX_OUTPUT_TOKENS', 1200),
   };
 }
 
@@ -60,7 +63,7 @@ export function checkServerKeyUse(opts: {
       status: 403,
       code: 'DEEP_REQUIRES_OWN_KEY',
       error:
-        'Deep depth runs on your own API key so the shared default key stays available for everyone. Add your own Groq key in Keys, or use Quick or Checked depth.',
+        'Deep depth runs on your own API key so the shared free stack stays available for everyone. Add your own free key in Keys, or use Quick or Checked depth.',
     };
   }
   const maxChars = opts.kind === 'paste' ? limits.maxPasteChars : limits.maxAskChars;
@@ -69,7 +72,7 @@ export function checkServerKeyUse(opts: {
       ok: false,
       status: 413,
       code: 'SERVER_KEY_INPUT_TOO_LONG',
-      error: `On the shared default key, ${opts.kind === 'paste' ? 'pasted text' : 'questions'} are limited to ${maxChars} characters. Shorten it, or add your own API key in Keys for longer input.`,
+      error: `On the shared free stack, ${opts.kind === 'paste' ? 'pasted text' : 'questions'} are limited to ${maxChars} characters. Shorten it, or add your own API key in Keys for longer input.`,
     };
   }
   const now = opts.now ?? Date.now();
@@ -85,7 +88,7 @@ export function checkServerKeyUse(opts: {
       status: 429,
       code: 'SERVER_KEY_DAILY_CAP',
       error:
-        'The shared default key has reached today\'s limit. Add your own Groq key in Keys to keep asking, or come back tomorrow.',
+        'The shared free stack has reached today\'s limit. Add your own free key in Keys to keep asking, or come back tomorrow.',
     };
   }
   const bucket = buckets.get(opts.ip) ?? {
@@ -108,7 +111,7 @@ export function checkServerKeyUse(opts: {
       status: 429,
       code: 'SERVER_KEY_RATE_LIMIT',
       error:
-        'Too many questions in a minute on the shared default key. Wait a moment, or add your own Groq key in Keys.',
+        'Too many questions in a minute on the shared free stack. Wait a moment, or add your own free key in Keys.',
     };
   }
   if (bucket.dayCount >= limits.dailyPerIp) {
@@ -117,7 +120,7 @@ export function checkServerKeyUse(opts: {
       status: 429,
       code: 'SERVER_KEY_DAILY_IP_CAP',
       error:
-        'You have reached today\'s shared-key limit. Add your own Groq key in Keys to keep asking.',
+        'You have reached today\'s shared free-stack limit. Add your own free key in Keys to keep asking.',
     };
   }
   bucket.minuteCount += 1;

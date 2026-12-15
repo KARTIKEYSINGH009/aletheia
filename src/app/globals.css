@@ -773,6 +773,7 @@ button { font-weight: 600; }
   .header-controls::-webkit-scrollbar { display: none; }
   .header-controls .utility-controls { flex-wrap: nowrap; flex: none; }
   .header-controls .filter-chip, .header-controls .header-model { flex: none; }
+  .header-controls .model-picker-root .overlay-popover { position: fixed; top: 96px; right: 12px; left: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 112px); }
 }
 @media (max-width: 420px) {
   .header-controls .depth-track { width: 186px; }

@@ -5,7 +5,7 @@ import { Github } from 'lucide-react';
 
 const REPO_URL = 'https://github.com/KARTIKEYSINGH009/aletheia';
 
-export function Footer({ hasSharedGroqKey = null, ownKeySet = false }: { hasSharedGroqKey?: boolean | null; ownKeySet?: boolean }) {
+export function Footer({ hasSharedGroqKey = null, hasFreeStack = null, ownKeySet = false }: { hasSharedGroqKey?: boolean | null; hasFreeStack?: boolean | null; ownKeySet?: boolean }) {
   return (
     <footer className="border-t border-[var(--border-strong)]">
       <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:gap-6 md:px-6">
@@ -18,11 +18,11 @@ export function Footer({ hasSharedGroqKey = null, ownKeySet = false }: { hasShar
           <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-faint)]">
             {ownKeySet
               ? 'Using your own key, stored only in this browser. Extractive mode is ready keyless.'
-              : hasSharedGroqKey
-                ? 'Ready by default on a shared key. Your own key is optional and is never stored on the server.'
-                : hasSharedGroqKey === null
-                  ? 'Checking shared key availability. Extractive mode is ready keyless, and your own key is optional.'
-                  : 'No shared key is active. Extractive mode is ready keyless, and your own key is optional.'}
+              : hasFreeStack
+                ? 'Ready by default on a capped free provider stack. Your own key is optional and is never stored on the server.'
+                : hasFreeStack === null
+                  ? 'Checking free provider stack availability. Extractive mode is ready keyless, and your own key is optional.'
+                  : 'No server free provider stack is active. Extractive mode is ready keyless, and your own free key is optional.'}
           </p>
         </div>
 

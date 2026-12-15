@@ -22,24 +22,26 @@ interface ModelPickerProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-const PROVIDER_ORDER: Array<ByoProvider | 'extractive'> = [
-  'groq',
-  'openrouter',
-  'anthropic',
-  'llama',
-  'extractive',
-];
+const PROVIDER_ORDER: Array<ByoProvider | 'free' | 'extractive'> = ['free', 'groq', 'gemini', 'zai', 'cloudflare', 'openrouter', 'anthropic', 'llama', 'extractive'];
 
-const PROVIDER_LABELS: Record<ByoProvider | 'extractive', string> = {
-  groq: 'Groq',
-  openrouter: 'OpenRouter',
+const PROVIDER_LABELS: Record<ByoProvider | 'free' | 'extractive', string> = {
+  free: 'Free stack',
+  groq: 'Groq · Free',
+  gemini: 'Gemini · Free',
+  zai: 'Z.ai GLM · Free',
+  cloudflare: 'Cloudflare · Free',
+  openrouter: 'OpenRouter · Free',
   anthropic: 'Anthropic',
   llama: 'Llama API',
   extractive: 'Extractive',
 };
 
-function providerOf(modelId: string): ByoProvider | 'extractive' | null {
+function providerOf(modelId: string): ByoProvider | 'free' | 'extractive' | null {
+  if (modelId.startsWith('free:')) return 'free';
   if (modelId.startsWith('groq:')) return 'groq';
+  if (modelId.startsWith('gemini:')) return 'gemini';
+  if (modelId.startsWith('zai:')) return 'zai';
+  if (modelId.startsWith('cloudflare:')) return 'cloudflare';
   if (modelId.startsWith('openrouter:')) return 'openrouter';
   if (modelId.startsWith('anthropic:')) return 'anthropic';
   if (modelId.startsWith('llama:')) return 'llama';
@@ -55,6 +57,7 @@ function providerOf(modelId: string): ByoProvider | 'extractive' | null {
 function shortName(model: ModelOption): string {
   const provider = providerOf(model.id);
   if (provider === 'extractive') return 'No LLM';
+  if (provider === 'free') return 'Auto rotation';
   const raw = model.id.slice(model.id.indexOf(':') + 1);
   return raw.split('/').pop() ?? raw;
 }
@@ -65,6 +68,7 @@ function statusLabel(
 ): string {
   const provider = providerOf(model.id);
   if (provider === 'extractive') return 'No key needed';
+  if (provider === 'free') return model.available ? 'Server free stack' : 'No server key';
   if (provider === null) return '';
   const status = providerKeyStatus[provider];
   if (status === 'yours') return 'Your key';
@@ -204,7 +208,7 @@ export function ModelPicker({
               {group.options.map((model) => {
                 const isSelected = model.id === selectedModel;
                 const status = statusLabel(model, providerKeyStatus);
-                const noKey = status === 'No key';
+                const noKey = status === 'No key' || status === 'No server key';
                 return (
                   <button
                     key={model.id}
@@ -233,6 +237,9 @@ export function ModelPicker({
                       >
                         {shortName(model)}
                       </span>
+                      {model.note && (
+                        <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--text-muted)]">{model.free ? 'Free. ' : ''}{model.note}</span>
+                      )}
                       {group.provider === 'extractive' && (
                         <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--text-muted)]">
                           Fetched passages shown directly. No model writes an answer.
@@ -252,8 +259,7 @@ export function ModelPicker({
             </div>
           ))}
           <p className="mt-1 border-t border-[var(--border)] px-3 py-2 text-[11.5px] leading-snug text-[var(--text-muted)]">
-            Keys stay in this browser. A model with no key cannot answer until
-            you add one in Keys.
+            Free stack rotates capped server free providers and fails over on 429. Keys stay in this browser. Extractive is the final fallback.
           </p>
         </div>
       )}

@@ -1,366 +1,184 @@
 import { CLAIM_STATUS_LABELS, type ClaimCheck } from './check.ts';
-import type {
-  Depth,
-  HistoryMessage,
-  ModelOption,
-  ModelsConfigResponse,
-  PasteClaim,
-  VerifiedSource,
-} from './types';
+import type { Depth, HistoryMessage, ModelOption, ModelsConfigResponse, PasteClaim, VerifiedSource } from './types';
 
-export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-20b';
-
-export const GROQ_MODELS = [
-  'openai/gpt-oss-20b',
-  'openai/gpt-oss-120b',
-  'qwen/qwen3.8-27b',
-] as const;
-
-export const OPENROUTER_FREE_MODELS = [
-  'openrouter/free',
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'qwen/qwen3-32b:free',
-  'mistralai/mistral-small-3.1-24b-instruct:free',
-] as const;
+const env = (name: string) => process.env[name]?.trim() || '';
+const keyEnv = (prefix: string) => env(prefix + '_API_KEY');
 
 /**
- * Anthropic Messages API models, verified against Anthropic's deprecation
- * schedule on 2026-12-10. Do NOT use claude-sonnet-4-5 (retired 30 Nov 2026)
- * or claude-opus-4-5 (retires 22 Jan 2027). claude-haiku-4-5 is still active
- * with no retirement announced. The 5.5 generation rejects temperature /
- * top_p / top_k on API version 2026-10-21, so Anthropic requests here never
- * send sampling parameters.
+ * Free provider stack, checked 2026-12-15 against provider docs and the
+ * awesome-free-ai-apis catalogue. Only free-tier model IDs are listed for
+ * Groq, Gemini, OpenRouter, Cloudflare and Z.ai. Anthropic and Llama stay
+ * BYO/optional paid-or-gated providers and never join server rotation.
  */
-export const ANTHROPIC_MODELS = [
-  'claude-sonnet-5-5',
-  'claude-opus-5-5',
-  'claude-haiku-4-5',
-] as const;
-
+export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-20b';
+export const GROQ_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'] as const;
+export const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
+export const OPENROUTER_FREE_MODELS = ['openrouter/free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3-ultra-550b-a55b:free'] as const;
+export const CLOUDFLARE_MODELS = ['@cf/openai/gpt-oss-20b', '@cf/openai/gpt-oss-120b', '@cf/google/gemma-4-26b-a4b-it'] as const;
+export const ZAI_MODELS = ['glm-4.7-flash', 'glm-4.5-flash'] as const;
+export const ANTHROPIC_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5'] as const;
 export const ANTHROPIC_ENDPOINT = 'https://api.anthropic.com/v1/messages';
 export const ANTHROPIC_VERSION = '2023-06-01';
-
-/**
- * Meta Llama API, OpenAI-compatible surface. Base URL and model IDs verified
- * against Meta's Llama API docs and official client examples on 2026-12-10:
- * https://api.llama.com/compat/v1/chat/completions. The native
- * https://api.llama.com/v1 surface is NOT OpenAI-compatible and is not used.
- * Note: the Llama API launched as a limited free preview; access may be
- * gated per account. A rejected key surfaces as a clean auth error, not a crash.
- */
 export const LLAMA_ENDPOINT = 'https://api.llama.com/compat/v1/chat/completions';
+export const LLAMA_MODELS = ['Llama-4-Maverick-17B-128E-Instruct-FP8', 'Llama-4-Scout-8B-64E-Instruct-FP8', 'llama3.1-70b-instruct', 'llama3.1-8b-instruct'] as const;
 
-export const LLAMA_MODELS = [
-  'Llama-4-Maverick-17B-128E-Instruct-FP8',
-  'Llama-4-Scout-8B-64E-Instruct-FP8',
-  'llama3.1-70b-instruct',
-  'llama3.1-8b-instruct',
-] as const;
+export type FreeProvider = 'groq' | 'gemini' | 'zai' | 'cloudflare' | 'openrouter';
+export const FREE_PROVIDER_ORDER: FreeProvider[] = ['groq', 'gemini', 'zai', 'cloudflare', 'openrouter'];
+export const FREE_PROVIDER_NOTES: Record<FreeProvider, string> = {
+  groq: 'Free tier. Fast, per-model daily caps.',
+  gemini: 'Free tier in AI Studio. Limits shown per project. Free-tier prompts may be used to improve Google products outside EEA/UK/CH.',
+  zai: 'GLM Flash listed free. Dynamic concurrency limits.',
+  cloudflare: 'Free 10,000 Neurons/day per account, resets 00:00 UTC. Needs token plus account ID.',
+  openrouter: 'Free models only. 20/min and 50/day until $10 lifetime credits bought.',
+};
 
-const FORBIDDEN_MODELS = new Set([
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
-  'qwen/qwen3-8b-27b',
-]);
+const FORBIDDEN_MODELS = new Set(['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-8b-27b']);
 
-interface ResolvedProvider {
-  provider: 'groq' | 'openrouter' | 'anthropic' | 'llama';
-  /** 'openai' = OpenAI-compatible chat completions; 'anthropic' = Messages API. */
+export interface ResolvedProvider {
+  provider: FreeProvider | 'anthropic' | 'llama';
   kind: 'openai' | 'anthropic';
   model: string;
   endpoint: string;
   apiKey: string;
   headers: Record<string, string>;
-  /** True when the key came from the user's browser (BYO), not the server env. */
   byo: boolean;
+  free: boolean;
+  maxOutputTokens: number;
 }
 
-function getConfiguredGroqModel(): string {
-  const envModel = process.env.GROQ_MODEL?.trim();
-  if (envModel && !FORBIDDEN_MODELS.has(envModel)) {
-    return envModel;
+export class ProviderError extends Error {
+  status: number;
+  constructor(provider: string, status: number, body: string) {
+    super(`${provider} error (${status}): ${body.slice(0, 220)}`);
+    this.status = status;
   }
-  return GROQ_DEFAULT_MODEL;
 }
 
-function getConfiguredOpenRouterModel(): string {
-  const envModel = process.env.OPENROUTER_MODEL?.trim();
-  if (envModel && (envModel === 'openrouter/free' || envModel.endsWith(':free'))) {
-    return envModel;
-  }
-  return OPENROUTER_FREE_MODELS[0];
+function serverMaxOutputTokens(): number {
+  const raw = Number(env('SERVER_KEY_MAX_OUTPUT_TOKENS'));
+  return Number.isFinite(raw) && raw > 0 ? Math.min(4096, Math.floor(raw)) : 1200;
 }
-
-function getConfiguredAnthropicModel(): string {
-  const envModel = process.env.ANTHROPIC_MODEL?.trim();
-  if (envModel && (ANTHROPIC_MODELS as readonly string[]).includes(envModel)) {
-    return envModel;
-  }
-  return ANTHROPIC_MODELS[0];
+function configuredModel(envName: string, allowed: readonly string[], fallback: string): string {
+  const value = env(envName);
+  return value && allowed.includes(value) ? value : fallback;
 }
+const groqModel = () => { const v = env('GROQ_MODEL'); return v && !FORBIDDEN_MODELS.has(v) ? v : GROQ_DEFAULT_MODEL; };
+const geminiModel = () => configuredModel('GEMINI_MODEL', GEMINI_MODELS, GEMINI_MODELS[0]);
+const openRouterModel = () => { const v = env('OPENROUTER_MODEL'); return v === 'openrouter/free' || v.endsWith(':free') ? v : OPENROUTER_FREE_MODELS[0]; };
+const cloudflareModel = () => configuredModel('CLOUDFLARE_MODEL', CLOUDFLARE_MODELS, CLOUDFLARE_MODELS[0]);
+const zaiModel = () => configuredModel('ZAI_MODEL', ZAI_MODELS, ZAI_MODELS[0]);
+const anthropicModel = () => configuredModel('ANTHROPIC_MODEL', ANTHROPIC_MODELS, ANTHROPIC_MODELS[0]);
+const llamaModel = () => configuredModel('LLAMA_MODEL', LLAMA_MODELS, LLAMA_MODELS[0]);
 
-function getConfiguredLlamaModel(): string {
-  const envModel = process.env.LLAMA_MODEL?.trim();
-  if (envModel && (LLAMA_MODELS as readonly string[]).includes(envModel)) {
-    return envModel;
-  }
-  return LLAMA_MODELS[0];
+export function serverFreeProviders(): FreeProvider[] {
+  return FREE_PROVIDER_ORDER.filter((provider) => {
+    if (provider === 'groq') return Boolean(keyEnv('GROQ'));
+    if (provider === 'gemini') return Boolean(keyEnv('GEMINI'));
+    if (provider === 'zai') return Boolean(keyEnv('ZAI'));
+    if (provider === 'cloudflare') return Boolean(env('CLOUDFLARE_API_TOKEN') && env('CLOUDFLARE_ACCOUNT_ID'));
+    return Boolean(keyEnv('OPENROUTER'));
+  });
 }
 
 export function getModelsConfig(): ModelsConfigResponse {
-  const hasGroqKey = Boolean(process.env.GROQ_API_KEY?.trim());
-  const hasOpenRouterKey = Boolean(process.env.OPENROUTER_API_KEY?.trim());
-  const hasAnthropicKey = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
-  const hasLlamaKey = Boolean(process.env.LLAMA_API_KEY?.trim());
-  const hasTavilyKey = Boolean(process.env.TAVILY_API_KEY?.trim());
-
-  const groqDefault = getConfiguredGroqModel();
-  const groqSet = Array.from(new Set([groqDefault, ...GROQ_MODELS]));
-
-  const openRouterDefault = getConfiguredOpenRouterModel();
-  const openRouterSet = Array.from(new Set([openRouterDefault, ...OPENROUTER_FREE_MODELS]));
-
+  const hasGroqKey = Boolean(keyEnv('GROQ'));
+  const hasGeminiKey = Boolean(keyEnv('GEMINI'));
+  const hasOpenRouterKey = Boolean(keyEnv('OPENROUTER'));
+  const hasCloudflareKey = Boolean(env('CLOUDFLARE_API_TOKEN') && env('CLOUDFLARE_ACCOUNT_ID'));
+  const hasZaiKey = Boolean(keyEnv('ZAI'));
+  const hasAnthropicKey = Boolean(keyEnv('ANTHROPIC'));
+  const hasLlamaKey = Boolean(keyEnv('LLAMA'));
+  const freeProviders = serverFreeProviders();
+  const option = (provider: ModelOption['provider'], id: string, available: boolean, free = false, note?: string): ModelOption => ({
+    id: `${provider}:${id}`, label: `${provider} / ${id}`, provider, available, free, note,
+  });
   const models: ModelOption[] = [
-    ...groqSet.map((id) => ({
-      id: `groq:${id}`,
-      label: `Groq / ${id}`,
-      provider: 'groq' as const,
-      available: hasGroqKey,
-    })),
-    ...openRouterSet.map((id) => ({
-      id: `openrouter:${id}`,
-      label: `OpenRouter / ${id}`,
-      provider: 'openrouter' as const,
-      available: hasOpenRouterKey,
-    })),
-    ...ANTHROPIC_MODELS.map((id) => ({
-      id: `anthropic:${id}`,
-      label: `Anthropic / ${id}`,
-      provider: 'anthropic' as const,
-      available: hasAnthropicKey,
-    })),
-    ...LLAMA_MODELS.map((id) => ({
-      id: `llama:${id}`,
-      label: `Llama API / ${id}`,
-      provider: 'llama' as const,
-      available: hasLlamaKey,
-    })),
-    {
-      id: 'extractive:live',
-      label: 'Extractive (Live Web Sources, No LLM)',
-      provider: 'extractive' as const,
-      available: true,
-    },
+    { id: 'free:auto', label: 'Free stack / auto rotation', provider: 'free', available: freeProviders.length > 0, free: true, note: 'Rotates server free providers. 429 or 5xx fails over. Extractive is final fallback.' },
+    ...Array.from(new Set([groqModel(), ...GROQ_MODELS])).map((id) => option('groq', id, hasGroqKey, true, FREE_PROVIDER_NOTES.groq)),
+    ...Array.from(new Set([geminiModel(), ...GEMINI_MODELS])).map((id) => option('gemini', id, hasGeminiKey, true, FREE_PROVIDER_NOTES.gemini)),
+    ...Array.from(new Set([zaiModel(), ...ZAI_MODELS])).map((id) => option('zai', id, hasZaiKey, true, FREE_PROVIDER_NOTES.zai)),
+    ...Array.from(new Set([cloudflareModel(), ...CLOUDFLARE_MODELS])).map((id) => option('cloudflare', id, hasCloudflareKey, true, FREE_PROVIDER_NOTES.cloudflare)),
+    ...Array.from(new Set([openRouterModel(), ...OPENROUTER_FREE_MODELS])).map((id) => option('openrouter', id, hasOpenRouterKey, true, FREE_PROVIDER_NOTES.openrouter)),
+    ...ANTHROPIC_MODELS.map((id) => option('anthropic', id, hasAnthropicKey)),
+    ...LLAMA_MODELS.map((id) => option('llama', id, hasLlamaKey)),
+    { id: 'extractive:live', label: 'Extractive (Live Web Sources, No LLM)', provider: 'extractive', available: true, note: 'No key needed. Final fallback.' },
   ];
-
-  const defaultModel = hasGroqKey
-    ? `groq:${groqDefault}`
-    : hasOpenRouterKey
-      ? `openrouter:${openRouterDefault}`
-      : hasAnthropicKey
-        ? `anthropic:${getConfiguredAnthropicModel()}`
-        : hasLlamaKey
-          ? `llama:${getConfiguredLlamaModel()}`
-          : `groq:${groqDefault}`;
-
   return {
-    hasGroqKey,
-    hasOpenRouterKey,
-    hasAnthropicKey,
-    hasLlamaKey,
-    hasTavilyKey,
-    hasSerperKey: Boolean(process.env.SERPER_API_KEY?.trim()),
-    hasBraveKey: Boolean(process.env.BRAVE_API_KEY?.trim()),
+    hasGroqKey, hasGeminiKey, hasOpenRouterKey, hasCloudflareKey, hasZaiKey, hasAnthropicKey, hasLlamaKey,
+    hasTavilyKey: Boolean(keyEnv('TAVILY')),
+    hasSerperKey: Boolean(keyEnv('SERPER')), hasBraveKey: Boolean(keyEnv('BRAVE')),
+    freeProviders,
     searchProviders: [
-      ...(hasTavilyKey ? ['Tavily (server)'] : []),
-      ...(process.env.SERPER_API_KEY?.trim() ? ['Serper (server)'] : []),
-      ...(process.env.BRAVE_API_KEY?.trim() ? ['Brave (server)'] : []),
-      'Crossref/OpenAlex/PubMed/arXiv when relevant',
-      'DuckDuckGo fallback',
+      ...(keyEnv('TAVILY') ? ['Tavily (server)'] : []),
+      ...(keyEnv('SERPER') ? ['Serper (server)'] : []),
+      ...(keyEnv('BRAVE') ? ['Brave (server)'] : []),
+      'Crossref/OpenAlex/PubMed/arXiv when relevant', 'DuckDuckGo fallback',
     ],
-    defaultModel,
+    defaultModel: freeProviders.length ? 'free:auto' : hasAnthropicKey ? `anthropic:${anthropicModel()}` : hasLlamaKey ? `llama:${llamaModel()}` : 'extractive:live',
     models,
   };
 }
 
-/**
- * Resolve the provider for a request. A bring-your-own key sent by the
- * browser takes precedence over the matching server env key. The key is
- * never logged and never stored. `byoKey` is only used for the provider
- * named in `requestedModel` (or the default provider when none is named).
- */
-export function resolveProvider(
-  requestedModel?: string,
-  byoKey?: string
-): ResolvedProvider | null {
-  const cleanByo = typeof byoKey === 'string' ? byoKey.trim() : '';
-  const groqKey = cleanByo && requestedModel?.startsWith('groq:')
-    ? cleanByo
-    : process.env.GROQ_API_KEY?.trim();
-  const openRouterKey = cleanByo && requestedModel?.startsWith('openrouter:')
-    ? cleanByo
-    : process.env.OPENROUTER_API_KEY?.trim();
-  const anthropicKey = cleanByo && requestedModel?.startsWith('anthropic:')
-    ? cleanByo
-    : process.env.ANTHROPIC_API_KEY?.trim();
-  const llamaKey = cleanByo && requestedModel?.startsWith('llama:')
-    ? cleanByo
-    : process.env.LLAMA_API_KEY?.trim();
+interface ResolveOptions { cloudflareAccountId?: string }
+let rotationCursor = 0;
 
-  const makeGroq = (modelName: string): ResolvedProvider | null => {
-    if (!groqKey) return null;
-    const safeModel = FORBIDDEN_MODELS.has(modelName) ? GROQ_DEFAULT_MODEL : modelName;
-    return {
-      provider: 'groq',
-      kind: 'openai',
-      model: safeModel,
-      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      apiKey: groqKey,
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        'Content-Type': 'application/json',
-      },
-      byo: groqKey === cleanByo && cleanByo.length > 0,
-    };
-  };
-
-  const makeOpenRouter = (modelName: string): ResolvedProvider | null => {
-    if (!openRouterKey) return null;
-    const safeModel =
-      modelName === 'openrouter/free' || modelName.endsWith(':free')
-        ? modelName
-        : getConfiguredOpenRouterModel();
-    return {
-      provider: 'openrouter',
-      kind: 'openai',
-      model: safeModel,
-      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey: openRouterKey,
-      headers: {
-        Authorization: `Bearer ${openRouterKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-        'X-Title': 'Aletheia',
-      },
-      byo: openRouterKey === cleanByo && cleanByo.length > 0,
-    };
-  };
-
-  const makeAnthropic = (modelName: string): ResolvedProvider | null => {
-    if (!anthropicKey) return null;
-    const safeModel = (ANTHROPIC_MODELS as readonly string[]).includes(modelName)
-      ? modelName
-      : getConfiguredAnthropicModel();
-    return {
-      provider: 'anthropic',
-      kind: 'anthropic',
-      model: safeModel,
-      endpoint: ANTHROPIC_ENDPOINT,
-      apiKey: anthropicKey,
-      headers: {
-        'x-api-key': anthropicKey,
-        'anthropic-version': ANTHROPIC_VERSION,
-        'Content-Type': 'application/json',
-      },
-      byo: anthropicKey === cleanByo && cleanByo.length > 0,
-    };
-  };
-
-  const makeLlama = (modelName: string): ResolvedProvider | null => {
-    if (!llamaKey) return null;
-    const safeModel = (LLAMA_MODELS as readonly string[]).includes(modelName)
-      ? modelName
-      : getConfiguredLlamaModel();
-    return {
-      provider: 'llama',
-      kind: 'openai',
-      model: safeModel,
-      endpoint: LLAMA_ENDPOINT,
-      apiKey: llamaKey,
-      headers: {
-        Authorization: `Bearer ${llamaKey}`,
-        'Content-Type': 'application/json',
-      },
-      byo: llamaKey === cleanByo && cleanByo.length > 0,
-    };
-  };
-
-  if (requestedModel && requestedModel.startsWith('groq:')) {
-    const modelName = requestedModel.slice('groq:'.length);
-    return makeGroq(modelName) ?? makeOpenRouter(getConfiguredOpenRouterModel());
-  }
-
-  if (requestedModel && requestedModel.startsWith('openrouter:')) {
-    const modelName = requestedModel.slice('openrouter:'.length);
-    return makeOpenRouter(modelName) ?? makeGroq(getConfiguredGroqModel());
-  }
-
-  if (requestedModel && requestedModel.startsWith('anthropic:')) {
-    const modelName = requestedModel.slice('anthropic:'.length);
-    return (
-      makeAnthropic(modelName) ??
-      makeGroq(getConfiguredGroqModel()) ??
-      makeOpenRouter(getConfiguredOpenRouterModel())
-    );
-  }
-
-  if (requestedModel && requestedModel.startsWith('llama:')) {
-    const modelName = requestedModel.slice('llama:'.length);
-    return (
-      makeLlama(modelName) ??
-      makeGroq(getConfiguredGroqModel()) ??
-      makeOpenRouter(getConfiguredOpenRouterModel())
-    );
-  }
-
-  // Default precedence: Groq first, OpenRouter :free fallback
-  return makeGroq(getConfiguredGroqModel()) ?? makeOpenRouter(getConfiguredOpenRouterModel());
+function makeOpenAi(provider: ResolvedProvider['provider'], model: string, endpoint: string, apiKey: string, byo: boolean, free: boolean, extra: Record<string,string> = {}): ResolvedProvider | null {
+  if (!apiKey) return null;
+  return { provider, kind: 'openai', model, endpoint, apiKey, byo, free,
+    maxOutputTokens: byo ? 4096 : serverMaxOutputTokens(),
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...extra } };
 }
 
-function getFallbackProvider(primary: ResolvedProvider): ResolvedProvider | null {
-  // A bring-your-own key must fail loudly: if the user's own key is rejected,
-  // silently answering from another provider would hide the problem and
-  // spend someone else's quota. Only env-key providers fall back.
-  if (primary.byo) return null;
+function makeFree(provider: FreeProvider, modelName?: string, byoKey = '', accountId = ''): ResolvedProvider | null {
+  const byo = Boolean(byoKey);
+  if (provider === 'groq') return makeOpenAi(provider, modelName && !FORBIDDEN_MODELS.has(modelName) ? modelName : groqModel(), 'https://api.groq.com/openai/v1/chat/completions', byoKey || keyEnv('GROQ'), byo, true);
+  if (provider === 'gemini') return makeOpenAi(provider, modelName && (GEMINI_MODELS as readonly string[]).includes(modelName) ? modelName : geminiModel(), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', byoKey || keyEnv('GEMINI'), byo, true);
+  if (provider === 'zai') return makeOpenAi(provider, modelName && (ZAI_MODELS as readonly string[]).includes(modelName) ? modelName : zaiModel(), 'https://api.z.ai/api/paas/v4/chat/completions', byoKey || keyEnv('ZAI'), byo, true);
+  if (provider === 'cloudflare') {
+    const token = byoKey || env('CLOUDFLARE_API_TOKEN');
+    const account = (byo ? accountId.trim() : env('CLOUDFLARE_ACCOUNT_ID'));
+    if (!token || !/^[A-Za-z0-9_-]{8,128}$/.test(account)) return null;
+    return makeOpenAi(provider, modelName && (CLOUDFLARE_MODELS as readonly string[]).includes(modelName) ? modelName : cloudflareModel(), `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`, token, byo, true);
+  }
+  return makeOpenAi(provider, modelName === 'openrouter/free' || modelName?.endsWith(':free') ? modelName : openRouterModel(), 'https://openrouter.ai/api/v1/chat/completions', byoKey || keyEnv('OPENROUTER'), byo, true, { 'HTTP-Referer': env('APP_URL') || 'http://localhost:3000', 'X-Title': 'Aletheia' });
+}
 
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+function makeAnthropic(modelName: string, byoKey = ''): ResolvedProvider | null {
+  const apiKey = byoKey || keyEnv('ANTHROPIC'); if (!apiKey) return null;
+  return { provider: 'anthropic', kind: 'anthropic', model: (ANTHROPIC_MODELS as readonly string[]).includes(modelName) ? modelName : anthropicModel(), endpoint: ANTHROPIC_ENDPOINT, apiKey, byo: Boolean(byoKey), free: false, maxOutputTokens: byoKey ? 4096 : serverMaxOutputTokens(), headers: { 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION, 'Content-Type': 'application/json' } };
+}
+function makeLlama(modelName: string, byoKey = ''): ResolvedProvider | null {
+  return makeOpenAi('llama', (LLAMA_MODELS as readonly string[]).includes(modelName) ? modelName : llamaModel(), LLAMA_ENDPOINT, byoKey || keyEnv('LLAMA'), Boolean(byoKey), false);
+}
 
-  const envGroq = (): ResolvedProvider | null => {
-    if (!groqKey || primary.provider === 'groq') return null;
-    return {
-      provider: 'groq',
-      kind: 'openai',
-      model: getConfiguredGroqModel(),
-      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      apiKey: groqKey,
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        'Content-Type': 'application/json',
-      },
-      byo: false,
-    };
-  };
+export function resolveProvider(requestedModel?: string, byoKey?: string, options: ResolveOptions = {}): ResolvedProvider | null {
+  const cleanByo = typeof byoKey === 'string' ? byoKey.trim() : '';
+  const requested = requestedModel?.trim() || '';
+  if (!requested || requested === 'free:auto') {
+    const available = serverFreeProviders();
+    if (!available.length) return makeAnthropic(anthropicModel()) ?? makeLlama(llamaModel());
+    const provider = available[rotationCursor++ % available.length];
+    return makeFree(provider);
+  }
+  const split = requested.indexOf(':');
+  if (split < 1) return resolveProvider('free:auto');
+  const provider = requested.slice(0, split);
+  const modelName = requested.slice(split + 1);
+  if ((FREE_PROVIDER_ORDER as string[]).includes(provider)) {
+    return makeFree(provider as FreeProvider, modelName, cleanByo, options.cloudflareAccountId ?? '') ?? resolveProvider('free:auto');
+  }
+  if (provider === 'anthropic') return makeAnthropic(modelName, cleanByo) ?? resolveProvider('free:auto');
+  if (provider === 'llama') return makeLlama(modelName, cleanByo) ?? resolveProvider('free:auto');
+  return resolveProvider('free:auto');
+}
 
-  const envOpenRouter = (): ResolvedProvider | null => {
-    if (!openRouterKey || primary.provider === 'openrouter') return null;
-    return {
-      provider: 'openrouter',
-      kind: 'openai',
-      model: getConfiguredOpenRouterModel(),
-      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey: openRouterKey,
-      headers: {
-        Authorization: `Bearer ${openRouterKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-        'X-Title': 'Aletheia',
-      },
-      byo: false,
-    };
-  };
-
-  return envGroq() ?? envOpenRouter();
+export function getFallbackProviders(primary: ResolvedProvider): ResolvedProvider[] {
+  if (primary.byo) return [];
+  return serverFreeProviders().filter((p) => p !== primary.provider).map((p) => makeFree(p)).filter((p): p is ResolvedProvider => Boolean(p));
+}
+function shouldFailover(err: unknown): boolean {
+  if (err instanceof ProviderError) return err.status === 429 || err.status >= 500;
+  return err instanceof Error && /timeout|fetch failed|network|abort/i.test(err.message);
 }
 
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -420,13 +238,13 @@ async function chatCompleteJson(
       const res = await fetch(target.endpoint, {
         method: 'POST',
         headers: target.headers,
-        body: JSON.stringify(toAnthropicPayload(messages, target.model, maxTokens, false)),
+        body: JSON.stringify(toAnthropicPayload(messages, target.model, Math.min(maxTokens, target.maxOutputTokens), false)),
         signal: AbortSignal.timeout(20_000),
       });
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
-        throw new Error(`${target.provider} error (${res.status}): ${errBody.slice(0, 220)}`);
+        throw new ProviderError(target.provider, res.status, errBody);
       }
 
       const data = (await res.json()) as unknown;
@@ -440,14 +258,14 @@ async function chatCompleteJson(
         model: target.model,
         messages,
         temperature: 0.2,
-        max_tokens: maxTokens,
+        max_tokens: Math.min(maxTokens, target.maxOutputTokens),
       }),
       signal: AbortSignal.timeout(20_000),
     });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
-      throw new Error(`${target.provider} error (${res.status}): ${errBody.slice(0, 220)}`);
+      throw new ProviderError(target.provider, res.status, errBody);
     }
 
     const data = (await res.json()) as {
@@ -456,15 +274,14 @@ async function chatCompleteJson(
     return data.choices?.[0]?.message?.content?.trim() ?? '';
   };
 
-  try {
-    return await attempt(provider);
-  } catch (err) {
-    const fallback = getFallbackProvider(provider);
-    if (fallback) {
-      return attempt(fallback);
+  let lastError: unknown;
+  for (const target of [provider, ...getFallbackProviders(provider)]) {
+    try { return await attempt(target); } catch (err) {
+      lastError = err;
+      if (!shouldFailover(err)) throw err;
     }
-    throw err;
   }
+  throw lastError;
 }
 
 
@@ -696,11 +513,12 @@ export async function* streamSynthesizedAnswer(
     ];
     const body =
       target.kind === 'anthropic'
-        ? toAnthropicPayload(allMessages, target.model, 4096, true)
+        ? toAnthropicPayload(allMessages, target.model, target.maxOutputTokens, true)
         : {
             model: target.model,
             messages: allMessages,
             temperature: 0.2,
+            max_tokens: target.maxOutputTokens,
             stream: true,
           };
     const res = await fetch(target.endpoint, {
@@ -712,21 +530,21 @@ export async function* streamSynthesizedAnswer(
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
-      throw new Error(`${target.provider} synthesis error (${res.status}): ${errBody.slice(0, 240)}`);
+      throw new ProviderError(target.provider, res.status, errBody);
     }
     return res;
   };
 
-  let response: Response;
+  let response: Response | null = null;
   let activeProvider = provider;
-  try {
-    response = await runStream(provider);
-  } catch (err) {
-    const fallback = getFallbackProvider(provider);
-    if (!fallback) throw err;
-    activeProvider = fallback;
-    response = await runStream(fallback);
+  let lastError: unknown;
+  for (const target of [provider, ...getFallbackProviders(provider)]) {
+    try { response = await runStream(target); activeProvider = target; break; } catch (err) {
+      lastError = err;
+      if (!shouldFailover(err)) throw err;
+    }
   }
+  if (!response) throw lastError;
 
   if (!response.body) {
     throw new Error('Upstream LLM returned an empty response stream.');
@@ -1025,9 +843,8 @@ export async function splitPasteClaims(
     // Fall through to extractive split. A rejected key still fails loudly
     // earlier in the request when LLM answer mode was requested; claim
     // splitting alone never hides an auth error behind a fake audit.
-    throw new Error(
-      'The model key was rejected while splitting claims. Check the key in Keys settings, or switch to Extractive mode to check without a model.'
-    );
+    if (provider.byo) throw new Error('The model key was rejected while splitting claims. Check the key in Keys settings, or switch to Extractive mode to check without a model.');
+    return splitPasteClaimsExtractive(text);
   }
   return splitPasteClaimsExtractive(text);
 }

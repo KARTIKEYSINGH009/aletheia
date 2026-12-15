@@ -99,6 +99,8 @@ export interface AskRequestBody {
    * persisted server-side. Takes precedence over the matching env key.
    */
   byoKey?: string;
+  /** Cloudflare account ID paired with a BYO Workers AI token. Browser-only. */
+  byoCloudflareAccountId?: string;
   /**
    * Bring-your-own Tavily search key, supplied by the browser. Stored in
    * browser localStorage only, never logged, never persisted server-side.
@@ -107,23 +109,29 @@ export interface AskRequestBody {
   byoTavilyKey?: string;
 }
 
-export type ModelProvider = 'groq' | 'openrouter' | 'anthropic' | 'llama' | 'extractive';
+export type ModelProvider = 'free' | 'groq' | 'gemini' | 'openrouter' | 'cloudflare' | 'zai' | 'anthropic' | 'llama' | 'extractive';
 
 /** Providers a user can bring their own key for. */
-export type ByoProvider = 'groq' | 'openrouter' | 'anthropic' | 'llama';
+export type ByoProvider = 'groq' | 'gemini' | 'openrouter' | 'cloudflare' | 'zai' | 'anthropic' | 'llama';
 
-export const BYO_PROVIDERS: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
+export const BYO_PROVIDERS: ByoProvider[] = ['groq', 'gemini', 'openrouter', 'cloudflare', 'zai', 'anthropic', 'llama'];
 
 export interface ModelOption {
   id: string;
   label: string;
   provider: ModelProvider;
   available: boolean;
+  free?: boolean;
+  note?: string;
 }
 
 export interface ModelsConfigResponse {
   hasGroqKey: boolean;
+  hasGeminiKey: boolean;
   hasOpenRouterKey: boolean;
+  hasCloudflareKey: boolean;
+  hasZaiKey: boolean;
+  freeProviders?: string[];
   hasAnthropicKey: boolean;
   hasLlamaKey: boolean;
   /** Server-side Tavily search key (env). User BYO Tavily key is separate. */
@@ -135,7 +143,7 @@ export interface ModelsConfigResponse {
    *  so the UI never confuses it with a visitor's own BYO key. */
   hasSharedGroqKey?: boolean;
   sharedGroqAvailable?: boolean;
-  /** Any server LLM key (Groq/OpenRouter/Anthropic/Llama) present. */
+  /** Any server LLM key present. */
   hasAnyServerLlmKey?: boolean;
   /** Extractive mode needs no key and is always available. */
   keylessExtractiveAvailable?: boolean;

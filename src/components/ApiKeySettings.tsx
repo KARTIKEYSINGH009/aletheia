@@ -15,11 +15,14 @@ interface ApiKeySettingsProps {
   onSaveTavilyKey: (key: string) => void;
   onRemoveTavilyKey: () => void;
   hasSharedGroqKey?: boolean | null;
+  hasFreeStack?: boolean | null;
+  cloudflareAccountId: string;
+  onSaveCloudflareAccountId: (id: string) => void;
 }
 
 const PROVIDER_META: Record<
   ByoProvider,
-  { label: string; keyName: string; getKeyUrl: string; getKeyLabel: string; hint: string }
+  { label: string; keyName: string; getKeyUrl: string; getKeyLabel: string; hint: string; free?: string }
 > = {
   groq: {
     label: 'Groq',
@@ -28,12 +31,37 @@ const PROVIDER_META: Record<
     getKeyLabel: 'Get a key at console.groq.com',
     hint: 'Starts with gsk_',
   },
+  gemini: {
+    label: 'Gemini',
+    keyName: 'Gemini API key',
+    getKeyUrl: 'https://aistudio.google.com/apikey',
+    getKeyLabel: 'Get a free key in Google AI Studio',
+    hint: 'Free tier. Limits are shown per project in AI Studio.',
+    free: 'Free tier warning: outside EEA/UK/CH, free-tier prompts and outputs may be used to improve Google products and may be reviewed by humans.',
+  },
   openrouter: {
     label: 'OpenRouter',
     keyName: 'OpenRouter API key',
     getKeyUrl: 'https://openrouter.ai/keys',
     getKeyLabel: 'Get a key at openrouter.ai',
     hint: 'Starts with sk-or-',
+    free: 'Free models only in Aletheia. 20/min, 50/day until $10 lifetime credits bought.',
+  },
+  cloudflare: {
+    label: 'Cloudflare',
+    keyName: 'Cloudflare Workers AI token',
+    getKeyUrl: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai',
+    getKeyLabel: 'Create a Workers AI token in Cloudflare',
+    hint: 'Needs the account ID below too.',
+    free: 'Free 10,000 Neurons/day per account, resets 00:00 UTC.',
+  },
+  zai: {
+    label: 'Z.ai GLM',
+    keyName: 'Z.ai API key',
+    getKeyUrl: 'https://z.ai/manage-apikey/apikey-list',
+    getKeyLabel: 'Get a key at z.ai',
+    hint: 'GLM Flash models are listed free.',
+    free: 'Free GLM Flash. Dynamic concurrency limits.',
   },
   anthropic: {
     label: 'Anthropic',
@@ -51,7 +79,7 @@ const PROVIDER_META: Record<
   },
 };
 
-const PROVIDER_ORDER: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
+const PROVIDER_ORDER: ByoProvider[] = ['groq', 'gemini', 'zai', 'cloudflare', 'openrouter', 'anthropic', 'llama'];
 
 /** Show only the last 4 characters; the key itself is never displayed. */
 function maskKey(key: string): string {
@@ -68,6 +96,9 @@ export function ApiKeySettings({
   onSaveTavilyKey,
   onRemoveTavilyKey,
   hasSharedGroqKey = null,
+  hasFreeStack = null,
+  cloudflareAccountId,
+  onSaveCloudflareAccountId,
 }: ApiKeySettingsProps) {
   const [provider, setProvider] = useState<ByoProvider>('groq');
   const [input, setInput] = useState('');
@@ -76,6 +107,7 @@ export function ApiKeySettings({
   const [tavilyInput, setTavilyInput] = useState('');
   const [tavilyError, setTavilyError] = useState<string | null>(null);
   const [tavilySavedFlash, setTavilySavedFlash] = useState(false);
+  const [accountInput, setAccountInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -86,11 +118,12 @@ export function ApiKeySettings({
       setTavilyInput('');
       setTavilyError(null);
       setTavilySavedFlash(false);
+      setAccountInput(cloudflareAccountId);
       const t = window.setTimeout(() => inputRef.current?.focus(), 50);
       return () => window.clearTimeout(t);
     }
     return undefined;
-  }, [open, provider]);
+  }, [open, provider, cloudflareAccountId]);
 
   useEffect(() => {
     if (!open) return;
@@ -113,6 +146,8 @@ export function ApiKeySettings({
       setError('That key looks too short. Paste the full key.');
       return;
     }
+    if (provider === 'cloudflare' && !/^[A-Za-z0-9_-]{8,128}$/.test(accountInput.trim())) { setError('Cloudflare also needs your account ID.'); return; }
+    if (provider === 'cloudflare') onSaveCloudflareAccountId(accountInput.trim());
     onSave(provider, trimmed);
     setInput('');
     setError(null);
@@ -155,7 +190,7 @@ export function ApiKeySettings({
         role="dialog"
         aria-modal="true"
         aria-label="Your API key settings"
-        className="w-full max-w-[480px] rounded-[2px] border border-[var(--border)] bg-[var(--surface)]"
+        className="max-h-[86vh] w-full max-w-[560px] overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--surface)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
@@ -175,11 +210,11 @@ export function ApiKeySettings({
 
         <div className="px-4 py-4">
           <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
-            {hasSharedGroqKey
-              ? 'Aletheia is ready by default on a shared Groq key, with fair-use limits. Using your own key is optional: it overrides the default, lifts the shared limits, and unlocks Deep depth.'
-              : hasSharedGroqKey === null
-                ? 'Checking whether a shared Groq key is active on this deployment.'
-                : 'No shared Groq key is active on this deployment yet. Add your own key below, or switch the model to Extractive · No LLM, which works keyless.'}{' '}
+            {hasFreeStack
+              ? 'Aletheia is ready by default on a capped free provider stack: Groq, Gemini, Z.ai, Cloudflare and OpenRouter free models rotate, and a 429 fails over to the next. Your own key is optional, overrides the stack, lifts shared limits, and unlocks Deep.'
+              : hasFreeStack === null
+                ? 'Checking whether the free provider stack is active on this deployment.'
+                : 'No server free-provider key is active yet. Add your own free key below, or use Extractive, which works keyless.'}{' '}
             Your keys are
             stored only in this browser and sent only to the provider you
             pick, through this site&apos;s server. They are never stored on
@@ -276,6 +311,14 @@ export function ApiKeySettings({
             className="mt-1.5 w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
           />
           <p className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">{meta.hint}</p>
+          {meta.free && <p className="mt-2 border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[12px] leading-relaxed text-[var(--text-muted)]"><strong className="text-[var(--text)]">Free tier.</strong> {meta.free}</p>}
+          {provider === 'cloudflare' && (
+            <>
+              <label htmlFor="cloudflare-account-id" className="mt-4 block text-[12px] font-medium text-[var(--text-soft)]">Cloudflare account ID</label>
+              <input id="cloudflare-account-id" type="text" autoComplete="off" spellCheck={false} value={accountInput} onChange={(e) => setAccountInput(e.target.value)} placeholder="Paste your Cloudflare account ID" className="mt-1.5 w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 font-mono text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none" />
+              <p className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">Stored only in this browser with your token. Both are required.</p>
+            </>
+          )}
 
           {error && (
             <p className="mt-2 text-[12.5px] font-medium text-[var(--danger)]">{error}</p>

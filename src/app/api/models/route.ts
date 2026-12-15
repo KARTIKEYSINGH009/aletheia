@@ -14,11 +14,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   const config = getModelsConfig();
-  const hasAnyServerLlmKey =
-    config.hasGroqKey ||
-    config.hasOpenRouterKey ||
-    config.hasAnthropicKey ||
-    config.hasLlamaKey;
+  const hasAnyServerLlmKey = Boolean(config.freeProviders?.length) || config.hasAnthropicKey || config.hasLlamaKey;
 
   const body: ModelsConfigResponse = {
     ...config,
@@ -28,7 +24,7 @@ export async function GET() {
     keylessExtractiveAvailable: true,
     keylessSearchAvailable: true,
     searchProviders: configuredSearchProviders(),
-    defaultModel: hasAnyServerLlmKey ? config.defaultModel : 'extractive:live',
+    defaultModel: config.defaultModel,
     models: config.models.map((model) =>
       model.provider === 'extractive'
         ? { ...model, available: true }

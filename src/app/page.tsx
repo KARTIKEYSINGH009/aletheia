@@ -42,15 +42,17 @@ const MODEL_STORAGE_KEY = 'aletheia.model.v1';
 const BYO_KEYS_STORAGE_KEY = 'aletheia.byo-keys.v1';
 /** Bring-your-own Tavily search key, stored in browser localStorage only. */
 const BYO_TAVILY_KEY_STORAGE_KEY = 'aletheia.byo-search-key.v1';
+const CLOUDFLARE_ACCOUNT_STORAGE_KEY = 'aletheia.cloudflare-account.v1';
 
 const PROVIDER_LABELS: Record<ByoProvider, string> = {
-  groq: 'Groq',
-  openrouter: 'OpenRouter',
-  anthropic: 'Anthropic',
-  llama: 'Llama API',
+  groq: 'Groq', gemini: 'Gemini', zai: 'Z.ai GLM', cloudflare: 'Cloudflare', openrouter: 'OpenRouter', anthropic: 'Anthropic', llama: 'Llama API',
 };
 
 const FALLBACK_MODELS: ModelOption[] = [
+  { id: 'free:auto', label: 'Free stack / auto rotation', provider: 'free', available: false, free: true, note: 'Rotates server free providers. Extractive is final fallback.' },
+  { id: 'gemini:gemini-3.5-flash-lite', label: 'Gemini / gemini-3.5-flash-lite', provider: 'gemini', available: false, free: true, note: 'Free tier. Prompts may improve Google products outside EEA/UK/CH.' },
+  { id: 'zai:glm-4.7-flash', label: 'Z.ai / glm-4.7-flash', provider: 'zai', available: false, free: true, note: 'Free GLM Flash.' },
+  { id: 'cloudflare:@cf/openai/gpt-oss-20b', label: 'Cloudflare / @cf/openai/gpt-oss-20b', provider: 'cloudflare', available: false, free: true, note: 'Free 10,000 Neurons/day.' },
   {
     id: 'groq:openai/gpt-oss-20b',
     label: 'Groq / openai/gpt-oss-20b',
@@ -113,8 +115,12 @@ const FALLBACK_MODELS: ModelOption[] = [
   },
 ];
 
-function providerOfModel(modelId: string): ByoProvider | 'extractive' | null {
+function providerOfModel(modelId: string): ByoProvider | 'free' | 'extractive' | null {
+  if (modelId.startsWith('free:')) return 'free';
   if (modelId.startsWith('groq:')) return 'groq';
+  if (modelId.startsWith('gemini:')) return 'gemini';
+  if (modelId.startsWith('zai:')) return 'zai';
+  if (modelId.startsWith('cloudflare:')) return 'cloudflare';
   if (modelId.startsWith('openrouter:')) return 'openrouter';
   if (modelId.startsWith('anthropic:')) return 'anthropic';
   if (modelId.startsWith('llama:')) return 'llama';
@@ -131,7 +137,7 @@ function loadByoKeys(): Partial<Record<ByoProvider, string>> {
     const out: Partial<Record<ByoProvider, string>> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (
-        (key === 'groq' || key === 'openrouter' || key === 'anthropic' || key === 'llama') &&
+        (['groq','gemini','zai','cloudflare','openrouter','anthropic','llama'].includes(key)) &&
         typeof value === 'string' &&
         value.trim().length >= 10
       ) {
@@ -691,6 +697,8 @@ export default function HomePage() {
   const [byoTavilyKey, setByoTavilyKey] = useState<string>('');
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
   const [hasSharedGroqKey, setHasSharedGroqKey] = useState<boolean | null>(null);
+  const [hasFreeStack, setHasFreeStack] = useState<boolean | null>(null);
+  const [cloudflareAccountId, setCloudflareAccountId] = useState('');
   const [searchProviders, setSearchProviders] = useState<string[]>([]);
   const [activeOverlay, setActiveOverlay] = useState<'threads' | 'model' | 'keys' | 'memory' | 'shortcuts' | 'search' | null>(null);
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
@@ -814,6 +822,7 @@ export default function HomePage() {
       if (savedModel) sessionStorage.setItem('aletheia.saved-model-pending', savedModel);
       setByoKeys(loadByoKeys());
       setByoTavilyKey(loadByoTavilyKey());
+      setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY) ?? '');
     } catch {
       // Ignore corrupt localStorage state
     } finally {
@@ -825,11 +834,8 @@ export default function HomePage() {
       .then((data: ModelsConfigResponse | null) => {
         if (!data || !Array.isArray(data.models)) return;
         setModels(data.models);
-        const anyKey =
-          data.hasGroqKey ||
-          data.hasOpenRouterKey ||
-          data.hasAnthropicKey ||
-          data.hasLlamaKey;
+        const anyKey = data.hasGroqKey || data.hasGeminiKey || data.hasOpenRouterKey || data.hasCloudflareKey || data.hasZaiKey || data.hasAnthropicKey || data.hasLlamaKey;
+        setHasFreeStack(Boolean(data.freeProviders?.length));
         setHasLlmKey(anyKey);
         setHasSharedGroqKey(Boolean((data as unknown as {hasSharedGroqKey?: boolean}).hasSharedGroqKey ?? data.hasGroqKey));
         setHasServerTavilyKey(data.hasTavilyKey);
@@ -839,11 +845,11 @@ export default function HomePage() {
           if (pending) prev = pending;
           const opt = data.models.find((m) => m.id === prev);
           const provider = providerOfModel(prev);
-          const hasByo = provider !== null && provider !== 'extractive' && Boolean(loadByoKeys()[provider]);
-          return opt && (opt.available || hasByo) ? prev : data.defaultModel;
+          const hasByo = provider !== null && provider !== 'extractive' && provider !== 'free' && Boolean(loadByoKeys()[provider]);
+          return pending && opt && (opt.available || hasByo) ? prev : data.defaultModel;
         });
       })
-      .catch(() => { setHasSharedGroqKey(false); setHasLlmKey(false); });
+      .catch(() => { setHasSharedGroqKey(false); setHasFreeStack(false); setHasLlmKey(false); });
   }, []);
 
   // Persist BYO keys to localStorage (browser only, never sent to the server except per-request)
@@ -866,6 +872,7 @@ export default function HomePage() {
     }
   }, [byoTavilyKey, storageReady]);
 
+  useEffect(() => { if (storageReady) { try { localStorage.setItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY, cloudflareAccountId); } catch {} } }, [cloudflareAccountId, storageReady]);
   const handleSaveByoKey = useCallback((provider: ByoProvider, key: string) => {
     setByoKeys((prev) => ({ ...prev, [provider]: key }));
   }, []);
@@ -897,8 +904,8 @@ export default function HomePage() {
       models.map((m) => {
         const provider = providerOfModel(m.id);
         const byoAvailable =
-          provider !== null && provider !== 'extractive'
-            ? Boolean(byoKeys[provider])
+          provider !== null && provider !== 'extractive' && provider !== 'free'
+            ? Boolean(byoKeys[provider]) && (provider !== 'cloudflare' || Boolean(cloudflareAccountId))
             : false;
         return { ...m, available: m.available || byoAvailable };
       }),
@@ -909,10 +916,11 @@ export default function HomePage() {
   const selectedKeySource: 'yours' | 'server' | 'none' = useMemo(() => {
     const provider = providerOfModel(selectedModel);
     if (provider === 'extractive' || provider === null) return 'none';
-    if (byoKeys[provider]) return 'yours';
+    if (provider === 'free') return models.find((m) => m.id === selectedModel)?.available ? 'server' : 'none';
+    if (byoKeys[provider] && (provider !== 'cloudflare' || cloudflareAccountId)) return 'yours';
     const opt = models.find((m) => m.id === selectedModel);
     return opt?.available ? 'server' : 'none';
-  }, [selectedModel, byoKeys, models]);
+  }, [selectedModel, byoKeys, models, cloudflareAccountId]);
 
   /**
    * Why the Ask button is disabled, if it is. The button is disabled only
@@ -924,8 +932,8 @@ export default function HomePage() {
     if (selectedModel === 'extractive:live') return null;
     if (selectedKeySource === 'none') {
       const provider = providerOfModel(selectedModel);
-      const label = provider && provider !== 'extractive' ? PROVIDER_LABELS[provider] : 'this provider';
-      return `Add your ${label} key to ask with this model, or switch to Extractive mode.`;
+      const label = provider && provider !== 'extractive' && provider !== 'free' ? PROVIDER_LABELS[provider] : 'free provider';
+      return provider === 'free' ? 'No server free-provider key is active. Add your own free key, or switch to Extractive mode.' : `Add your ${label} key to ask with this model, or switch to Extractive mode.`;
     }
     return null;
   }, [inputMode, selectedModel, selectedKeySource]);
@@ -1074,7 +1082,7 @@ export default function HomePage() {
       try {
         const selectedProvider = providerOfModel(selectedModel);
         const byoKeyForRequest =
-          selectedProvider !== null && selectedProvider !== 'extractive'
+          selectedProvider !== null && selectedProvider !== 'extractive' && selectedProvider !== 'free'
             ? byoKeys[selectedProvider]
             : undefined;
 
@@ -1091,6 +1099,7 @@ export default function HomePage() {
             model: mode === 'extractive' ? 'extractive:live' : selectedModel,
             mode,
             ...(byoKeyForRequest ? { byoKey: byoKeyForRequest } : {}),
+            ...(selectedProvider === 'cloudflare' && cloudflareAccountId ? { byoCloudflareAccountId: cloudflareAccountId } : {}),
             ...(byoTavilyKey ? { byoTavilyKey } : {}),
           }),
           signal: controller.signal,
@@ -1293,7 +1302,7 @@ export default function HomePage() {
         setIsStreaming(false);
       }
     },
-    [activeThread, activeThreadId, byoKeys, byoTavilyKey, depth, filters, inputMode, isStreaming, selectedModel, updateTurn]
+    [activeThread, activeThreadId, byoKeys, cloudflareAccountId, byoTavilyKey, depth, filters, inputMode, isStreaming, selectedModel, updateTurn]
   );
 
   const handleNewThread = () => {
@@ -1471,16 +1480,16 @@ export default function HomePage() {
   }, [voiceOn, lastTurn, speakLine]);
 
   const providerKeyStatus = useMemo<Record<ByoProvider, ProviderKeyStatus>>(() => {
-    const providers: ByoProvider[] = ['groq', 'openrouter', 'anthropic', 'llama'];
+    const providers: ByoProvider[] = ['groq', 'gemini', 'zai', 'cloudflare', 'openrouter', 'anthropic', 'llama'];
     const out = {} as Record<ByoProvider, ProviderKeyStatus>;
     for (const provider of providers) {
-      if (byoKeys[provider]) out[provider] = 'yours';
+      if (byoKeys[provider] && (provider !== 'cloudflare' || cloudflareAccountId)) out[provider] = 'yours';
       else if (models.some((m) => providerOfModel(m.id) === provider && m.available))
         out[provider] = 'server';
       else out[provider] = 'none';
     }
     return out;
-  }, [byoKeys, models]);
+  }, [byoKeys, models, cloudflareAccountId]);
 
   const focusAskBox = (mode: TurnKind) => {
     setMainView('ask');
@@ -1640,10 +1649,10 @@ export default function HomePage() {
             {theme === 'dark' ? <Sun className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Moon className="h-5 w-5 shrink-0" aria-hidden="true" />}
             <span className="sidebar-expanded-only flex-1 text-left">{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
-          <button type="button" onClick={() => { setSettingsOpen(true); setMobileSidebarOpen(false); }} aria-label="Keys" title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'} className="sidebar-action sidebar-bottom-btn">
+          <button type="button" onClick={() => { setSettingsOpen(true); setMobileSidebarOpen(false); }} aria-label="Keys" title={hasFreeStack ? 'Optional: use your own API key. Free provider stack is ready without one.' : 'Add your own free API key, or use Extractive mode. No server free stack is active.'} className="sidebar-action sidebar-bottom-btn">
             <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span className="sidebar-expanded-only flex-1 text-left">Keys</span>
-            <span aria-hidden="true" title={ownKeySet ? 'Your key is set' : hasSharedGroqKey ? 'Shared key ready' : 'No key set'} className="sidebar-expanded-only h-2 w-2 shrink-0 rounded-full" style={{ background: keysSet ? 'var(--verified)' : 'var(--warning)' }} />
+            <span aria-hidden="true" title={ownKeySet ? 'Your key is set' : hasFreeStack ? 'Free stack ready' : 'No key set'} className="sidebar-expanded-only h-2 w-2 shrink-0 rounded-full" style={{ background: keysSet ? 'var(--verified)' : 'var(--warning)' }} />
           </button>
         </div>
       </aside>
@@ -1770,6 +1779,9 @@ export default function HomePage() {
         onSaveTavilyKey={handleSaveTavilyKey}
         onRemoveTavilyKey={handleRemoveTavilyKey}
         hasSharedGroqKey={hasSharedGroqKey}
+        hasFreeStack={hasFreeStack}
+        cloudflareAccountId={cloudflareAccountId}
+        onSaveCloudflareAccountId={setCloudflareAccountId}
       />
 
       <MemoryPanel
@@ -2340,7 +2352,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <Footer hasSharedGroqKey={hasSharedGroqKey} ownKeySet={ownKeySet} />
+      <Footer hasSharedGroqKey={hasSharedGroqKey} hasFreeStack={hasFreeStack} ownKeySet={ownKeySet} />
       </div>
     </div>
   );

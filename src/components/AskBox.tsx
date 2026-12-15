@@ -217,7 +217,7 @@ export function AskBox({
                 keySource === 'yours'
                   ? 'Using your own API key, stored in this browser'
                   : keySource === 'server'
-                    ? 'Ready on the default Groq key. Add your own in Keys if you prefer.'
+                    ? 'Ready on the capped free provider stack. Add your own free key in Keys if you prefer.'
                     : 'No API key for this provider'
               }
             >
@@ -233,7 +233,7 @@ export function AskBox({
               {keySource === 'yours'
                 ? 'Your key'
                 : keySource === 'server'
-                  ? 'Ready · default Groq'
+                  ? 'Ready · free stack'
                   : 'No key'}
             </span>
           )}

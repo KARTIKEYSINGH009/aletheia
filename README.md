@@ -5,45 +5,26 @@ Built by Kartikey Singh.
 
 ## How keys work
 
-- **Default:** the owner's Groq key, set as the server environment variable
-  `GROQ_API_KEY`, powers visitors who have no key of their own. The key lives
-  only on the server, is never sent to the browser, and is never logged.
-  `/api/models` reports only whether it is present.
-- **Your own key (optional):** visitors can add their own Groq, OpenRouter,
-  Anthropic, or Llama API key in the Keys panel. It is stored only in their
-  browser, always overrides the default, lifts the shared limits, and
-  unlocks Deep depth.
-- **Shared-key protection:** per-IP rate limit, daily caps, question length
-  caps, and Deep depth requires an own key. Limits are configurable:
-  `SERVER_KEY_RATE_PER_MINUTE` (6), `SERVER_KEY_DAILY_PER_IP` (40),
-  `SERVER_KEY_DAILY_TOTAL` (400), `SERVER_KEY_MAX_ASK_CHARS` (1000),
-  `SERVER_KEY_MAX_PASTE_CHARS` (4000). Counters are in-memory per server
-  instance and reset on redeploy.
-- **Search:** Tavily is bring-your-own-key unless the server sets
-  `TAVILY_API_KEY`. DuckDuckGo fallback remains when no Tavily key exists.
+- **Default free stack:** set any subset of `GROQ_API_KEY`, `GEMINI_API_KEY`, `ZAI_API_KEY`, `CLOUDFLARE_API_TOKEN` plus `CLOUDFLARE_ACCOUNT_ID`, and `OPENROUTER_API_KEY` on the server. Aletheia rotates configured free providers, fails over on 429/5xx, and finishes in clearly labelled Extractive mode if every provider fails. Arena is not used.
+- **Free models only:** Groq GPT-OSS/Qwen, Gemini Flash-Lite/Flash free tier, Z.ai GLM Flash, Cloudflare Workers AI models inside 10,000 Neurons/day, and OpenRouter `openrouter/free` or `:free` models. OpenRouter free is 20/min and 50/day until $10 lifetime credits are bought. Gemini free-tier prompts may be used to improve Google products outside EEA/UK/CH.
+- **Your own key (optional):** visitors can add Groq, Gemini, Z.ai, Cloudflare token plus account ID, OpenRouter, Anthropic, or Llama keys in Keys. Browser-only storage, overrides server stack, lifts shared limits, unlocks Deep.
+- **Shared protection:** per-IP minute/day caps, total daily cap, ask/paste input caps, output token cap, Deep requires BYO. Configure `SERVER_KEY_RATE_PER_MINUTE` (6), `SERVER_KEY_DAILY_PER_IP` (40), `SERVER_KEY_DAILY_TOTAL` (400), `SERVER_KEY_MAX_ASK_CHARS` (1000), `SERVER_KEY_MAX_PASTE_CHARS` (4000), `SERVER_KEY_MAX_OUTPUT_TOKENS` (1200). Counters are in-memory per instance and reset on redeploy, so they are protection, not a billing guarantee.
+- **Search:** Tavily BYO unless server `TAVILY_API_KEY` is set. DuckDuckGo/Wikipedia fallback remains.
 
 ## Deploy on Vercel (owner setup)
 
-1. Open the Vercel dashboard and select the Aletheia project.
-2. Go to **Settings → Environment Variables**.
-3. Add `GROQ_API_KEY` with your Groq key as the value, for the
-   **Production** environment (add Preview too if you want previews to work).
-   Never commit the key to GitHub or paste it into chat.
-4. Optionally add the `SERVER_KEY_*` limit variables above, and
-   `TAVILY_API_KEY` if you want server-side Tavily search.
-5. Go to **Deployments**, open the latest deployment menu, and choose
-   **Redeploy** so the new variables take effect.
-6. Verify: open `/api/models` on the live site. Groq models should show
-   `"available": true` and `hasGroqKey: true`, with no key value anywhere.
+1. Vercel project > **Settings > Environment Variables** > Production.
+2. Add the free-stack variables you have: `GROQ_API_KEY`, `GEMINI_API_KEY`, `ZAI_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `OPENROUTER_API_KEY`. Optional model variables and `TAVILY_API_KEY` are in `.env.example`.
+3. Never commit keys or paste them into chat.
+4. Redeploy latest deployment.
+5. Verify `/api/models`: `freeProviders` lists configured providers, `defaultModel` is `free:auto`, and no key value appears.
 
 ## Run locally
 
 **Prerequisites:** Node.js
 
 1. Install dependencies: `npm install`
-2. Copy `.env.example` to `.env.local` and set `GROQ_API_KEY` to your Groq
-   key from console.groq.com/keys. `GROQ_MODEL` is `openai/gpt-oss-20b`.
-   Other provider and search keys are optional.
+2. Copy `.env.example` to `.env.local` and set any free provider keys you have. With none, Extractive mode still runs.
 3. Run the app: `npm run dev`
 
 ## Search and checking

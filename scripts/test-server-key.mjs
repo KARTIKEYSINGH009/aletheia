@@ -22,7 +22,7 @@ ok('long question blocked on shared key', checkServerKeyUse({ ip: '1.2.3.4', kin
 ok('rate limit allows 2/min', checkServerKeyUse({ ip: '1.2.3.4', kind: 'ask', depth: 'checked', queryLength: 10 }).ok === true
   && checkServerKeyUse({ ip: '1.2.3.4', kind: 'ask', depth: 'checked', queryLength: 10 }).ok === true);
 const limited = checkServerKeyUse({ ip: '1.2.3.4', kind: 'ask', depth: 'checked', queryLength: 10 });
-ok('rate limit blocks third with honest error', limited.ok === false && limited.status === 429 && /own Groq key/.test(limited.error));
+ok('rate limit blocks third with honest error', limited.ok === false && limited.status === 429 && /own free key/.test(limited.error));
 ok('other IP unaffected', checkServerKeyUse({ ip: '5.6.7.8', kind: 'ask', depth: 'checked', queryLength: 10 }).ok === true);
 
 console.log(pass + ' server-key tests passed.');
