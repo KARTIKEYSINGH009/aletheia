@@ -203,7 +203,7 @@ export function AskBox({
       } ${isHome ? 'px-5 pt-4 pb-3' : 'px-4 pt-3 pb-2.5'}`}
     >
       <label htmlFor={`ask-input-${variant}`} className="sr-only">
-        {isHome ? 'Ask a research question' : 'Ask a follow-up question'}
+        {placeholder ?? (isHome ? 'Ask a research question' : 'Ask a follow-up question')}
       </label>
       <textarea
         id={`ask-input-${variant}`}

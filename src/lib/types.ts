@@ -1,5 +1,6 @@
 import type { SourceKind } from './sourceKind';
 import type { ClaimCheck } from './check';
+import type { VerificationReport } from './precision';
 
 export type { SourceKind };
 
@@ -170,6 +171,8 @@ export interface Turn {
   depth?: Depth;
   filters?: SearchFilters;
   claims?: PasteClaim[];
+  /** Precision report for Paste Audit. Deterministic gates veto model scores. */
+  precisionReport?: VerificationReport;
   /** Honest pipeline note, for example a Deep second search pass. */
   statusNote?: string;
   searchStatus?: SearchStatus;

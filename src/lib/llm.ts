@@ -899,3 +899,70 @@ export async function generateChatReply(
     return canned;
   }
 }
+
+export interface PrecisionEntailmentItem {
+  claim: string;
+  passage: string;
+}
+
+export interface PrecisionEntailmentResult {
+  support: number;
+  contradict: number;
+  ceiling: string | null;
+  modelId: string;
+}
+
+/**
+ * Free-model entailment estimate for the precision kernel.
+ * Scores are shrunk toward 0.5 and labelled unvalidated. This is not
+ * DeBERTa, FactCG, MiniCheck, or a calibrated NLI cross-encoder.
+ * Deterministic gates still veto SUPPORTED.
+ */
+export async function judgePrecisionEntailment(
+  provider: ResolvedProvider | null,
+  items: PrecisionEntailmentItem[]
+): Promise<Record<string, PrecisionEntailmentResult>> {
+  if (!provider || items.length === 0) return {};
+  const batch = items.slice(0, 8);
+  const prompt = [
+    'Estimate whether each PASSAGE supports the CLAIM exactly as written.',
+    'Use only the passage. Penalize wider place, population, time, condition, quantifier, causal strength, numbers, units, and dropped exceptions.',
+    'Return only a JSON array: [{"i":0,"support":0.0,"contradict":0.0,"ceiling":"strongest statement the passage proves, or null"}]',
+    'support and contradict are probabilities from 0 to 1. When unsure, keep support below 0.7.',
+    '',
+    ...batch.map((item, i) => `ITEM ${i}\nCLAIM: ${item.claim}\nPASSAGE: ${item.passage.slice(0, 1100)}`),
+  ].join('\n');
+  try {
+    const raw = await chatCompleteJson(provider, [
+      { role: 'system', content: 'You estimate entailment strictly from the passage. Never use outside knowledge. Output JSON only.' },
+      { role: 'user', content: prompt },
+    ], 900);
+    const jsonText = raw.match(/\[[\s\S]*\]/)?.[0] ?? '[]';
+    const parsed = JSON.parse(jsonText) as Array<{
+      i?: number;
+      support?: number;
+      contradict?: number;
+      ceiling?: string | null;
+    }>;
+    const shrink = (value: unknown) => {
+      const n = typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5;
+      return Math.min(0.97, Math.max(0.03, 0.5 + (n - 0.5) * 0.8));
+    };
+    const out: Record<string, PrecisionEntailmentResult> = {};
+    for (const row of parsed) {
+      const item = typeof row.i === 'number' ? batch[row.i] : undefined;
+      if (!item) continue;
+      out[item.claim] = {
+        support: shrink(row.support),
+        contradict: shrink(row.contradict),
+        ceiling: typeof row.ceiling === 'string' && row.ceiling.trim().length >= 12
+          ? row.ceiling.trim().slice(0, 420)
+          : null,
+        modelId: `${provider.provider}:${provider.model}`,
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}

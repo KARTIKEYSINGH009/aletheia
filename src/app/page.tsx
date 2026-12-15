@@ -289,7 +289,7 @@ function UtilityControls({
   );
 }
 
-/** Ask / Paste and check: premium segmented control in the fox theme. */
+/** Paste Audit first. Ask and chat support it. */
 function ModeSwitch({
   inputMode,
   setInputMode,
@@ -298,15 +298,15 @@ function ModeSwitch({
   setInputMode: (mode: TurnKind) => void;
 }) {
   const options = [
-    { mode: 'ask' as TurnKind, title: 'Ask' },
-    { mode: 'paste' as TurnKind, title: 'Paste and check' },
+    { mode: 'paste' as TurnKind, title: 'Paste Audit' },
+    { mode: 'ask' as TurnKind, title: 'Ask or chat' },
   ];
   return (
     <div className="mode-switch relative inline-grid grid-cols-2 gap-1 rounded-full p-1" role="group" aria-label="Mode">
       <span
         aria-hidden="true"
         className="mode-thumb absolute top-1 bottom-1 left-1 rounded-full"
-        style={{ width: 'calc(50% - 6px)', transform: inputMode === 'paste' ? 'translateX(calc(100% + 4px))' : 'translateX(0)' }}
+        style={{ width: 'calc(50% - 6px)', transform: inputMode === 'ask' ? 'translateX(calc(100% + 4px))' : 'translateX(0)' }}
       />
       {options.map(({ mode, title }) => {
         const active = inputMode === mode;
@@ -680,7 +680,7 @@ export default function HomePage() {
   };
   const settingsOpen = activeOverlay === 'keys';
   const setSettingsOpen = (open: boolean) => setActiveOverlay(open ? 'keys' : null);
-  const [inputMode, setInputMode] = useState<TurnKind>('ask');
+  const [inputMode, setInputMode] = useState<TurnKind>('paste');
   /* Main sections: Ask is the den only; Proof is its own sidebar view. */
   const [mainView, setMainView] = useState<'ask' | 'proof' | 'about'>('ask');
   const [depth, setDepth] = useState<Depth>('checked');
@@ -1225,6 +1225,13 @@ export default function HomePage() {
               ...t,
               claims,
               claimsCapped: Boolean(payload.claimsCapped),
+              precisionReport: payload.precisionReport as Turn['precisionReport'],
+            }));
+          } else if (eventName === 'precision') {
+            if (turnIntent !== 'research') return;
+            updateTurn(targetThreadId!, newTurnId, (t) => ({
+              ...t,
+              precisionReport: payload.precisionReport as Turn['precisionReport'],
             }));
           } else if (eventName === 'done') {
             const finalMode =
@@ -1541,7 +1548,7 @@ export default function HomePage() {
     setMainView('about');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const railIndex = mainView === 'about' ? 3 : mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
+  const railIndex = mainView === 'about' ? 3 : mainView === 'proof' ? 2 : inputMode === 'ask' ? 1 : 0;
   const dockNavRef = useRef<HTMLElement>(null);
   const dockBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dockPill, setDockPill] = useState<{ top: number; height: number }>({ top: 7, height: 54 });
@@ -1559,8 +1566,8 @@ export default function HomePage() {
     return () => { window.removeEventListener('resize', measure); observer?.disconnect(); };
   }, [railIndex, sidebarExpanded, mobileSidebarOpen]);
   const railItems = [
-    { plain: 'Ask', Icon: MessageCircleQuestion, action: () => { focusAskBox('ask'); setMobileSidebarOpen(false); } },
-    { plain: 'Paste', Icon: ClipboardPaste, action: () => { focusAskBox('paste'); setMobileSidebarOpen(false); } },
+    { plain: 'Paste Audit', Icon: ClipboardPaste, action: () => { focusAskBox('paste'); setMobileSidebarOpen(false); } },
+    { plain: 'Ask or chat', Icon: MessageCircleQuestion, action: () => { focusAskBox('ask'); setMobileSidebarOpen(false); } },
     { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
     { plain: 'About Us', Icon: Info, action: () => { openAbout(); setMobileSidebarOpen(false); } },
   ];
@@ -1621,9 +1628,9 @@ export default function HomePage() {
             <span className="sidebar-expanded-only flex-1 text-left">Search</span>
             <span className="sidebar-expanded-only"><kbd className="sidebar-kbd">Ctrl K</kbd></span>
           </button>
-          <button type="button" onClick={() => { handleNewThread(); setMobileSidebarOpen(false); focusAskBox('ask'); }} aria-label="New chat" title="Start a new chat" className="sidebar-action sidebar-new-chat">
+          <button type="button" onClick={() => { handleNewThread(); setMobileSidebarOpen(false); focusAskBox('paste'); }} aria-label="New audit" title="Start a new Paste Audit" className="sidebar-action sidebar-new-chat">
             <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className="sidebar-expanded-only flex-1 text-left">New chat</span>
+            <span className="sidebar-expanded-only flex-1 text-left">New audit</span>
           </button>
           <p className="micro-label sidebar-group-label sidebar-nav-group-label sidebar-expanded-only">Navigation</p>
           <nav ref={dockNavRef} aria-label="Main sections" className="relative flex flex-col gap-[6px]">
@@ -1786,9 +1793,9 @@ export default function HomePage() {
       {activeOverlay === 'search' && (() => {
         const q = searchQuery.trim().toLowerCase();
         const actions = [
-          { label: 'New chat', hint: 'Start fresh', run: () => { handleNewThread(); focusAskBox('ask'); } },
-          { label: 'Ask a question', hint: 'Checked ledger out', run: () => focusAskBox('ask') },
-          { label: 'Paste and check', hint: 'Claim by claim diff', run: () => focusAskBox('paste') },
+          { label: 'New Paste Audit', hint: 'Start fresh', run: () => { handleNewThread(); focusAskBox('paste'); } },
+          { label: 'Paste Audit', hint: 'Claim-span diff and support ceiling', run: () => focusAskBox('paste') },
+          { label: 'Ask or chat', hint: 'Research or small talk', run: () => focusAskBox('ask') },
           { label: 'Proof', hint: 'How I prove it', run: () => openProof() },
           { label: 'About Us', hint: 'What Aletheia is', run: () => openAbout() },
           { label: 'Export trail', hint: 'Markdown download and copy', run: () => { void handleExportTrail(); } },
@@ -2168,23 +2175,23 @@ export default function HomePage() {
               <div className="min-w-0">
                 <p className="text-[13px] text-[var(--text-muted)]">{greetingForHour(hour)}</p>
                 <h1 className="mt-1 text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] min-[560px]:text-[36px]">
-                  One claim widens its source. Spot it.
+                  Paste an answer. See exactly where proof breaks.
                 </h1>
                 <div className="agent-line-in mt-3 max-w-[62ch]" aria-live="polite">
                   <p className="text-[15.5px] leading-relaxed text-[var(--text-muted)]">
-                    {agentNotice ?? 'I prove every step from live sources, and say so when I cannot. Try the sample, then hand me a real claim.'}
+                    {agentNotice ?? 'I mark the exact words that outrun evidence, anchor quotes to fetched passages, and rewrite each claim to its support ceiling. Chat is here too, but audit comes first.'}
                   </p>
                 </div>
                 <details className="group mt-5">
                   <summary className="inline-flex min-h-[40px] cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)] [&::-webkit-details-marker]:hidden">
-                    Try a sample: spot the breach
+                    Try a sample: spot the overclaim
                     <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                   </summary>
                   <SpotTheBreach onTryOwn={() => focusAskBox('paste')} />
                 </details>
                 <div className="mt-4 flex flex-wrap gap-2" aria-label="Things you can say">
                   {[
-                    { icon: FileText, label: 'Check this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
+                    { icon: FileText, label: 'Audit this text', action: () => { setAgentNotice('Hand it over. Paste the text and I will mark what holds and what does not.'); focusAskBox('paste'); } },
                     { icon: History, label: 'What do you remember?', action: () => {
                         setAgentNotice(threads.length === 0
                           ? 'Nothing yet. We have not talked. Ask me something and I will carry it in this conversation, deletable any time.'
@@ -2199,7 +2206,7 @@ export default function HomePage() {
                   ))}
                 </div>
                 <div className="mt-5">
-                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document and I will check it claim by claim.' : 'Ask mode. One question, checked ledger out.'); }} />
+                  <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste Audit. Hand me the document. Unsupported words get marked, not smoothed over.' : 'Ask or chat. Small talk stays chat. Facts get traced.'); }} />
                   <div className="mt-3">
                     <AskBox
                       variant="home"
@@ -2210,18 +2217,18 @@ export default function HomePage() {
                       onOpenKeySettings={() => setSettingsOpen(true)}
                       disabledReason={askDisabledReason}
                       fetchStatus={composerFetchStatus}
-                      submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask'}
+                      submitLabel={inputMode === 'paste' ? 'Audit claims' : 'Ask'}
                       rows={inputMode === 'paste' ? 6 : 2}
                       submitOnEnter={inputMode === 'ask'}
                       voiceOn={voiceOn}
                       onToggleVoice={toggleVoice}
                       onListeningChange={setListening}
                       onVoiceNote={setAgentNotice}
-                      placeholder={inputMode === 'paste' ? 'Paste any text. I will check each factual claim.' : 'Ask anything factual...'}
+                      placeholder={inputMode === 'paste' ? 'Paste any AI answer, brief, or claim. I will diff it against primary evidence.' : 'Ask, or just say hi...'}
                     />
                   </div>
                   {inputMode === 'paste' && (
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Up to 12 claims per document. Opinions get labelled not checkable, never forced into a verdict.</p>
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Up to 12 claims. Deterministic gates veto the model score. Opinions stay unverifiable, never forced into a verdict.</p>
                   )}
                   {askDisabledReason && (
                     <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--warning)]">{askDisabledReason}</p>
@@ -2383,7 +2390,7 @@ export default function HomePage() {
           <div className="composer-dock">
             <div className="mx-auto w-full max-w-[800px] px-4 pt-2 pb-4 md:px-6">
               <div className="mb-1.5 flex items-center">
-                <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document.' : 'Ask mode. What next?'); }} />
+                <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste Audit. Hand me the document.' : 'Ask or chat. What next?'); }} />
               </div>
               <AskBox
                 variant="followup"
@@ -2395,14 +2402,14 @@ export default function HomePage() {
                 onOpenKeySettings={() => setSettingsOpen(true)}
                 disabledReason={askDisabledReason}
                 fetchStatus={composerFetchStatus}
-                submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
+                submitLabel={inputMode === 'paste' ? 'Audit claims' : 'Send'}
                 voiceOn={voiceOn}
                 onToggleVoice={toggleVoice}
                 onListeningChange={setListening}
                 onVoiceNote={setAgentNotice}
                 rows={inputMode === 'paste' ? 5 : 1}
                 submitOnEnter={inputMode === 'ask'}
-                placeholder={inputMode === 'paste' ? 'Paste text, I will check it claim by claim...' : 'Ask a follow-up...'}
+                placeholder={inputMode === 'paste' ? 'Paste text for a precision audit...' : 'Ask a follow-up, or chat...'}
               />
             </div>
           </div>

@@ -706,7 +706,7 @@ async function searchPrimaryApis(query: string, run: SearchRun): Promise<Candida
   if (route === 'academic' || route === 'medical') {
     run.providersTried.push('Crossref', 'OpenAlex');
     const [crossref, openalex] = await Promise.all([
-      fetchWithRetry(`https://api.crossref.org/works?query.bibliographic=${q}&rows=4&select=DOI,title,abstract,URL,publisher`, { headers: { Accept: 'application/json' } }, run),
+      fetchWithRetry(`https://api.crossref.org/works?query.bibliographic=${q}&rows=4&select=DOI,title,abstract,URL,publisher,updated-by,relation`, { headers: { Accept: 'application/json' } }, run),
       fetchWithRetry(`https://api.openalex.org/works?search=${q}&per-page=4`, { headers: { Accept: 'application/json' } }, run),
     ]);
     if (crossref?.ok) {

@@ -6,6 +6,7 @@ import {
   classifyIntentWithModel,
   generateChatReply,
   judgeEntailment,
+  judgePrecisionEntailment,
   MAX_PASTE_CLAIMS,
   resolveProvider,
   rewriteSearchQueries,
@@ -15,6 +16,8 @@ import {
 import { searchAndVerifySources, searchAndVerifySourcesWithStatus } from '@/lib/search';
 import { checkServerKeyUse, clientIp } from '@/lib/rateLimit';
 import { cannedChatReply, classifyIntent } from '@/lib/intent';
+import { buildDisconfirmQueries, buildVerificationReport, type PrecisionClaimInput } from '@/lib/precision';
+import { lookupProvenanceForSources } from '@/lib/precisionProvenance';
 import type {
   AskRequestBody,
   Depth,
@@ -463,14 +466,29 @@ export async function POST(request: NextRequest) {
 
         const pasteSearch: { status: SearchStatus | null } = { status: null };
         const searchClaim = async (claim: PasteClaim) => {
-          const result = await searchAndVerifySourcesWithStatus(
-            [claim.text.slice(0, 180)],
-            byoTavilyKey,
-            { depth, filters, maxSources: sourcesPerClaim, maxQueries: 1 }
-          );
+          const disconfirmQueries = buildDisconfirmQueries(claim.text);
+          const disconfirmQuery = disconfirmQueries[2] ?? disconfirmQueries[0];
+          const [result, disconfirm] = await Promise.all([
+            searchAndVerifySourcesWithStatus(
+              [claim.text.slice(0, 180)],
+              byoTavilyKey,
+              { depth, filters, maxSources: sourcesPerClaim, maxQueries: 1 }
+            ),
+            depth === 'quick'
+              ? Promise.resolve(null)
+              : searchAndVerifySourcesWithStatus(
+                  [disconfirmQuery.slice(0, 220)],
+                  byoTavilyKey,
+                  { depth: 'checked', filters, maxSources: 2, maxQueries: 1 }
+                ).catch(() => null),
+          ]);
           if (!pasteSearch.status) pasteSearch.status = result.status;
-          candidateCount += result.status.candidates;
-          return result.sources;
+          candidateCount += result.status.candidates + (disconfirm?.status.candidates ?? 0);
+          const merged = [...result.sources];
+          for (const source of disconfirm?.sources ?? []) {
+            if (!merged.some((item) => item.url === source.url)) merged.push(source);
+          }
+          return merged;
         };
 
         for (let i = 0; i < checkable.length; i += 3) {
@@ -540,19 +558,60 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        if (provider) {
-          const borderline = checkable.map((claim) => {
-            const cited = claim.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter((src): src is VerifiedSource => Boolean(src));
-            return { claim, cited, check: checkClaim(claim.text, publicSources(cited)) };
-          }).filter((item) => item.cited.length > 0 && (item.check.status === 'weak' || (item.check.status === 'verified' && item.check.overlap < 0.8)));
-          if (borderline.length > 0) {
-            const overrides = await judgeEntailment(provider, borderline.map((item) => ({
-              claim: item.claim.text, check: item.check,
-              passage: item.cited.map((src) => `${src.title}. ${src.excerpt}`).join(' '),
-            })));
-            for (const claim of checkable) if (overrides[claim.text]) claim.checkOverride = overrides[claim.text];
-          }
-        }
+        const precisionEntailment = provider
+          ? await judgePrecisionEntailment(provider, checkable.map((claim) => {
+              const cited = claim.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter((src): src is VerifiedSource => Boolean(src));
+              return {
+                claim: claim.text,
+                passage: cited.map((src) => `${src.title}. ${src.excerpt}`).join(' '),
+              };
+            }).filter((item) => item.passage.trim().length > 0))
+          : {};
+        const provenanceByKey = await lookupProvenanceForSources(
+          checkable.map((claim) => claim.text),
+          publicSources(verifiedSources)
+        ).catch(() => ({}));
+        const precisionClaims: PrecisionClaimInput[] = claims.map((claim) => {
+          const estimate = precisionEntailment[claim.text];
+          return {
+            text: claim.text,
+            checkable: claim.checkable,
+            citations: claim.citations,
+            ceilingCandidate: estimate?.ceiling ?? null,
+            ...(estimate ? {
+              entailment: {
+                model_id: estimate.modelId,
+                calibrated_support_prob: estimate.support,
+                calibrated_contradict_prob: estimate.contradict,
+                method: 'free-model-estimate-shrink-0.8-unvalidated' as const,
+              },
+            } : {}),
+          };
+        });
+        const precisionReport = buildVerificationReport(
+          query,
+          precisionClaims,
+          publicSources(verifiedSources),
+          { provenanceByKey }
+        );
+        // Legacy counts, avatar mood, and panel summary follow precision verdicts.
+        claims.forEach((claim, idx) => {
+          const reportClaim = precisionReport.claims[idx];
+          if (!claim.checkable || !reportClaim) return;
+          const status = reportClaim.verdict === 'SUPPORTED' ? 'verified'
+            : reportClaim.verdict === 'REFUTED' ? 'contradicted'
+            : reportClaim.verdict === 'PARTIAL_OVERCLAIM' ? 'scope-breach'
+            : reportClaim.abstention_reason === 'NO_PRIMARY_FOUND' ? 'not-found'
+            : 'weak';
+          claim.checkOverride = {
+            status,
+            label: reportClaim.verdict.replace(/_/g, ' ').toLowerCase(),
+            reason: reportClaim.gate_results.find((g) => g.status === 'VETO')?.detail ??
+              reportClaim.resolution_action ??
+              'Precision gates and entailment estimate agree.',
+            overlap: reportClaim.nli_scores.calibrated_support_prob,
+          };
+        });
         sourcesUsed = verifiedSources.length;
         if (pasteSearch.status) {
           send('search_status', {
@@ -563,26 +622,20 @@ export async function POST(request: NextRequest) {
           send('status', { message: pasteSearch.status.note, sourcesUsed });
         }
         send('sources', { sources: publicSources(verifiedSources), sourcesUsed });
-        send('claims', { claims, claimsCapped, sourcesUsed });
+        send('claims', { claims, claimsCapped, sourcesUsed, precisionReport });
+        send('precision', { precisionReport, sourcesUsed });
 
-        let verified = 0;
-        let failed = 0;
-        let weak = 0;
-        let notFound = 0;
-        for (const claim of checkable) {
-          const cited = claim.citations
-            .map((n) => verifiedSources.find((s) => s.index === n))
-            .filter((s): s is VerifiedSource => Boolean(s));
-          const status = (claim.checkOverride ?? checkClaim(claim.text, publicSources(cited))).status;
-          if (status === 'verified') verified += 1;
-          else if (status === 'contradicted') failed += 1;
-          else if (status === 'weak' || status === 'scope-breach') weak += 1;
-          else notFound += 1;
-        }
+        const precisionCounts = {
+          supported: precisionReport.claims.filter((c) => c.verdict === 'SUPPORTED').length,
+          partial: precisionReport.claims.filter((c) => c.verdict === 'PARTIAL_OVERCLAIM').length,
+          refuted: precisionReport.claims.filter((c) => c.verdict === 'REFUTED').length,
+          conflicting: precisionReport.claims.filter((c) => c.verdict === 'CONFLICTING_PRIMARIES').length,
+          unverifiable: precisionReport.claims.filter((c) => c.verdict === 'UNVERIFIABLE' && claims[precisionReport.claims.indexOf(c)]?.checkable).length,
+        };
         const notCheckable = claims.length - checkable.length;
         const summary = [
           '## Direct Answer',
-          `Checked ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'} against live sources: ${verified} verified, ${weak} weak, ${failed} failed, ${notFound} not found${notCheckable > 0 ? `, ${notCheckable} not checkable` : ''}.`,
+          `Precision audit checked ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'}: ${precisionCounts.supported} supported, ${precisionCounts.partial} partial overclaim, ${precisionCounts.refuted} refuted, ${precisionCounts.conflicting} conflicting primaries, ${precisionCounts.unverifiable} unverifiable${notCheckable > 0 ? `, ${notCheckable} not checkable` : ''}. Deterministic gates veto the model score.`,
           '',
           '## Checked Steps',
           ...claims.map(

@@ -34,3 +34,15 @@ Search order: primary-source APIs when relevant (Crossref, OpenAlex, PubMed, arX
 Checking order: deterministic numbers, years, units, names, terms, negation, and scope guard (place, population, time, condition, denominator), then a meaning gate on borderline claims when a model key is available. Without a model, borderline claims stay Weak.
 
 Checker eval: `node --experimental-strip-types scripts/eval-checker.mjs` runs 200 labelled synthetic cases and prints citation recall, precision, and false-Verified rate. The Proof section shows the same computed numbers and labels the set synthetic.
+
+## Precision Paste Audit
+
+Paste Audit is the front surface. Ask and chat support it.
+
+Each pasted claim gets a verification-report record with input span, protected slots, five-axis scope envelope, deterministic gate results, unsupported spans, quote anchors, independent evidence count, typed verdict or abstention, disconfirm-first queries, and a support-ceiling rewrite rechecked through the same gates.
+
+Deterministic TypeScript gates veto the model score: exact quote in the fetched excerpt, protected values (`%` vs percentage points/bps, units, scale, dates, qualifiers, median vs mean), negation and quantifier parity, provenance and superseding events, and scope envelope. Crossref `updated-by` and OpenAlex `is_retracted` are checked for DOI claims and sources.
+
+Honest limits: this is not DeBERTa, FactCG, MiniCheck, or a Python FastAPI kernel. Entailment is a free-model estimate shrunk toward 0.5 and labelled unvalidated, or a capped deterministic lexical proxy when no model is available. Exact-quote claims can be Supported deterministically. Quote SHA-256 covers the normalized fetched excerpt held by Aletheia, not the full original document. Secondary-only evidence cannot carry Supported.
+
+Precision tests: `node --experimental-strip-types scripts/test-precision.mjs`

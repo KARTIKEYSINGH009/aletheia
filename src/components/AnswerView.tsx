@@ -21,6 +21,7 @@ import { classifySource } from '@/lib/sourceKind';
 import { dedupeDirectAgainstPremise } from '@/lib/dedupeText';
 import { MarkdownRenderer } from '@/lib/markdown';
 import type { FeedbackVote, SourceItem, Turn } from '@/lib/types';
+import { PRECISION_VERDICT_LABELS, type AtomicClaimReport, type PrecisionVerdict } from '@/lib/precision';
 
 interface AnswerViewProps {
   turn: Turn;
@@ -477,22 +478,365 @@ function derivableCorrection(
 
 interface PasteRow extends ClaimRowData {
   checkable: boolean;
+  precision?: AtomicClaimReport;
+}
+
+
+function precisionColour(verdict: PrecisionVerdict): string {
+  if (verdict === 'SUPPORTED') return 'var(--verified)';
+  if (verdict === 'PARTIAL_OVERCLAIM' || verdict === 'CONFLICTING_PRIMARIES') return 'var(--warning)';
+  if (verdict === 'REFUTED') return 'var(--danger)';
+  return 'var(--text-muted)';
+}
+
+function PrecisionPill({ report }: { report: AtomicClaimReport }) {
+  const ink = precisionColour(report.verdict);
+  const Icon = report.verdict === 'SUPPORTED' ? Check : report.verdict === 'REFUTED' ? X : report.verdict === 'UNVERIFIABLE' ? Minus : AlertTriangle;
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap"
+      style={{ color: ink, backgroundColor: `color-mix(in srgb, ${ink} 12%, transparent)` }}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {PRECISION_VERDICT_LABELS[report.verdict]}
+    </span>
+  );
+}
+
+const RED_ISSUES = new Set([
+  'QUANTIFIER_INFLATION',
+  'UNIT_SEMANTIC_MISMATCH',
+  'NUMERIC_MISMATCH',
+  'NEGATION_FLIP',
+]);
+
+/**
+ * Claim-span diff. Red strike means the exact words exceed evidence.
+ * Amber underline means scope, qualifier, date, or strength slipped.
+ * Green underline means the whole claim is supported.
+ */
+function PrecisionDiffText({ text, report }: { text: string; report?: AtomicClaimReport }) {
+  if (!report) return <>{text}</>;
+  if (report.verdict === 'SUPPORTED' && report.unsupported_spans.length === 0) {
+    return (
+      <span
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--verified) 14%, transparent)',
+          boxShadow: 'inset 0 -2px 0 var(--verified)',
+          padding: '0 2px',
+          boxDecorationBreak: 'clone',
+          WebkitBoxDecorationBreak: 'clone',
+        }}
+      >
+        {text}
+      </span>
+    );
+  }
+  const spans = report.unsupported_spans
+    .map((span) => {
+      const direct = text.slice(span.start, span.end);
+      if (direct.toLowerCase() === span.text.toLowerCase()) return span;
+      const at = text.toLowerCase().indexOf(span.text.toLowerCase());
+      return at >= 0 ? { ...span, start: at, end: at + span.text.length } : null;
+    })
+    .filter((span): span is NonNullable<typeof span> => Boolean(span))
+    .sort((a, b) => a.start - b.start);
+  if (!spans.length) return <>{text}</>;
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  spans.forEach((span, idx) => {
+    if (span.start < cursor) return;
+    if (span.start > cursor) parts.push(<React.Fragment key={`plain-${idx}`}>{text.slice(cursor, span.start)}</React.Fragment>);
+    const red = span.issue_code ? RED_ISSUES.has(span.issue_code) : false;
+    const ink = red ? 'var(--danger)' : 'var(--warning)';
+    parts.push(
+      red ? (
+        <s
+          key={`span-${idx}`}
+          title={span.issue_code?.replace(/_/g, ' ')}
+          className="decoration-2"
+          style={{
+            color: ink,
+            textDecorationColor: ink,
+            backgroundColor: `color-mix(in srgb, ${ink} 12%, transparent)`,
+            padding: '0 1px',
+          }}
+        >
+          {text.slice(span.start, span.end)}
+        </s>
+      ) : (
+        <mark
+          key={`span-${idx}`}
+          title={span.issue_code?.replace(/_/g, ' ')}
+          style={{
+            color: 'inherit',
+            backgroundColor: `color-mix(in srgb, ${ink} 22%, transparent)`,
+            boxShadow: `inset 0 -2px 0 ${ink}`,
+            padding: '0 1px',
+          }}
+        >
+          {text.slice(span.start, span.end)}
+        </mark>
+      )
+    );
+    cursor = span.end;
+  });
+  if (cursor < text.length) parts.push(<React.Fragment key="tail">{text.slice(cursor)}</React.Fragment>);
+  return <>{parts}</>;
+}
+
+function PrecisionReceipt({
+  report,
+  swapped,
+  onSwap,
+}: {
+  report: AtomicClaimReport;
+  swapped: boolean;
+  onSwap: () => void;
+}) {
+  const [quoteOpen, setQuoteOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const veto = report.gate_results.find((g) => g.status === 'VETO');
+  const entailmentLabel = report.nli_scores.method === 'free-model-estimate-shrink-0.8-unvalidated'
+    ? 'Free-model entailment estimate, not DeBERTa'
+    : report.nli_scores.method === 'deterministic-exact-quote'
+      ? 'Deterministic exact-quote entailment'
+      : 'Deterministic lexical proxy, capped below Supported';
+  return (
+    <div className="mt-3 space-y-3 border-l-2 border-[var(--border-strong)] pl-4">
+      <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
+        {veto?.detail ?? report.resolution_action ?? 'Deterministic gates passed. The model score did not decide alone.'}
+      </p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11.5px] text-[var(--text-muted)] sm:grid-cols-4">
+        <div><dt className="uppercase tracking-wide">Primary roots</dt><dd className="text-[var(--text)]">{report.independent_primary_count}</dd></div>
+        <div><dt className="uppercase tracking-wide">Independent roots</dt><dd className="text-[var(--text)]">{report.independent_evidence_count}</dd></div>
+        <div><dt className="uppercase tracking-wide">Support est.</dt><dd className="text-[var(--text)]">{report.nli_scores.calibrated_support_prob.toFixed(2)} / 0.85</dd></div>
+        <div><dt className="uppercase tracking-wide">Contradict est.</dt><dd className="text-[var(--text)]">{report.nli_scores.calibrated_contradict_prob.toFixed(2)} / 0.80</dd></div>
+      </dl>
+      <p className="text-[12px] text-[var(--text-faint)]">
+        {entailmentLabel}: {report.nli_scores.model_id}
+        {report.abstention_reason ? ` · Abstention: ${report.abstention_reason.replace(/_/g, ' ')}` : ''}
+      </p>
+
+      <ul aria-label="Deterministic gates" className="space-y-1.5">
+        {report.gate_results.map((gate) => (
+          <li key={gate.gate_id} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] leading-relaxed">
+            <span
+              className="font-mono text-[11px] font-semibold"
+              style={{ color: gate.status === 'PASS' ? 'var(--verified)' : gate.status === 'VETO' ? 'var(--danger)' : 'var(--warning)' }}
+            >
+              {gate.status}
+            </span>
+            <span className="font-medium text-[var(--text)]">{gate.gate_id.replace(/_/g, ' ')}</span>
+            <span className="text-[var(--text-muted)]">{gate.code.replace(/_/g, ' ')}</span>
+          </li>
+        ))}
+      </ul>
+
+      {report.anchors.length > 0 && (
+        <div className="space-y-2">
+          {report.anchors.map((anchor) => (
+            <div key={anchor.anchor_id} className="relative">
+              <button
+                type="button"
+                aria-expanded={quoteOpen === anchor.anchor_id}
+                onClick={() => setQuoteOpen((v) => v === anchor.anchor_id ? null : anchor.anchor_id)}
+                className="inline-flex min-h-[36px] flex-wrap items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition-colors hover:bg-[var(--surface-subtle)]"
+                style={{ color: anchor.byte_verified ? 'var(--verified)' : 'var(--danger)' }}
+              >
+                {anchor.byte_verified ? 'Exact quote receipt' : 'Quote not verified'}
+                <span className="font-normal text-[var(--text-muted)]">
+                  {anchor.source_domain} · {anchor.source_tier.replace(/_/g, ' ')}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${quoteOpen === anchor.anchor_id ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+              {quoteOpen === anchor.anchor_id && (
+                <div
+                  role="dialog"
+                  aria-label="Exact quote receipt"
+                  className="mt-2 max-w-[68ch] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]"
+                >
+                  <blockquote
+                    className="border-l-2 pl-3 text-[14px] leading-[1.7] text-[var(--text-soft)]"
+                    style={{ borderColor: anchor.byte_verified ? 'var(--verified)' : 'var(--danger)' }}
+                  >
+                    {anchor.exact_quote || 'No exact quote was found in the fetched excerpt.'}
+                  </blockquote>
+                  <dl className="mt-3 space-y-1 font-mono text-[11px] leading-relaxed text-[var(--text-muted)] [overflow-wrap:anywhere]">
+                    <div>Root: {anchor.root_artifact_id}</div>
+                    <div>Fetched excerpt SHA-256: {anchor.document_sha256}</div>
+                    <div>Offsets in normalized fetched excerpt: {anchor.char_start}–{anchor.char_end}</div>
+                    <div>Hash scope: fetched excerpt only, not full original document.</div>
+                    {anchor.superseding_event && (
+                      <div style={{ color: 'var(--danger)' }}>
+                        Superseding: {anchor.superseding_event.event_type} · {anchor.superseding_event.event_date}
+                        {anchor.superseding_event.source ? ` · ${anchor.superseding_event.source}` : ''}
+                      </div>
+                    )}
+                  </dl>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+                    {anchor.text_fragment_url && isSafeHttpUrl(anchor.text_fragment_url) && (
+                      <a
+                        href={anchor.text_fragment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)] underline-offset-2 hover:underline"
+                      >
+                        Open exact quote
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                    {anchor.exact_quote && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)] underline-offset-2 hover:underline"
+                        onClick={async () => {
+                          try { await navigator.clipboard.writeText(anchor.exact_quote); } catch { /* clipboard unavailable */ }
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy quote
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {report.support_ceiling_rewrite && (
+        <section aria-label="Support ceiling rewrite" className="rounded-xl border border-[var(--verified)]/40 bg-[color-mix(in_srgb,var(--verified)_8%,transparent)] p-4">
+          <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--verified)' }}>
+            Support ceiling
+          </p>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--text)]">{report.support_ceiling_rewrite}</p>
+          <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">
+            Rechecked through the same gates
+            {report.support_ceiling_recheck
+              ? `: ${PRECISION_VERDICT_LABELS[report.support_ceiling_recheck.verdict]}${report.support_ceiling_recheck.veto_codes.length ? `, vetoes ${report.support_ceiling_recheck.veto_codes.join(', ')}` : ', no vetoes'}.`
+              : '.'}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(report.support_ceiling_rewrite!);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1600);
+                } catch { /* clipboard unavailable */ }
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--verified)] px-3.5 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              {copied ? 'Ceiling copied' : 'Copy ceiling'}
+            </button>
+            <button
+              type="button"
+              aria-pressed={swapped}
+              onClick={onSwap}
+              className="inline-flex min-h-[38px] items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--verified)]"
+            >
+              {swapped ? 'Show original' : 'Use ceiling in document'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {report.resolution_action && report.verdict !== 'SUPPORTED' && (
+        <p className="text-[13px] leading-relaxed text-[var(--text-soft)]">
+          <span className="font-semibold text-[var(--text)]">To settle it: </span>
+          {report.resolution_action}
+        </p>
+      )}
+      {report.disconfirm_queries.length > 0 && (
+        <details className="group">
+          <summary className="inline-flex min-h-[36px] cursor-pointer list-none items-center gap-1 text-[12.5px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)] [&::-webkit-details-marker]:hidden">
+            Disconfirm-first queries
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <ul className="mt-1 space-y-1 font-mono text-[11.5px] leading-relaxed text-[var(--text-muted)] [overflow-wrap:anywhere]">
+            {report.disconfirm_queries.map((query) => <li key={query}>{query}</li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function PrecisionClaimRow({
+  row,
+  highlighted = false,
+  swapped,
+  onSwap,
+}: {
+  row: PasteRow;
+  highlighted?: boolean;
+  swapped: boolean;
+  onSwap: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (highlighted) setOpen(true); }, [highlighted]);
+  const report = row.precision!;
+  const evidenceId = `${row.key}-precision`;
+  return (
+    <li
+      id={row.key}
+      data-ledger-row="true"
+      className={`scroll-mt-28 px-1 py-4 ${highlighted ? 'rounded-xl bg-[var(--accent-subtle)] px-3' : ''}`}
+    >
+      <div className="flex items-start gap-3 sm:gap-4">
+        <span aria-hidden="true" className="mt-0.5 w-6 shrink-0 text-[13px] font-medium text-[var(--text-faint)] tabular-nums">
+          {row.indexLabel.replace(/^0/, '')}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <p className="min-w-0 max-w-[68ch] flex-1 text-[15.5px] leading-[1.65] text-[var(--text)]">
+              <PrecisionDiffText text={row.claimText} report={report} />
+            </p>
+            <PrecisionPill report={report} />
+          </div>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={evidenceId}
+            onClick={() => setOpen((v) => !v)}
+            className="mt-2 inline-flex min-h-[36px] items-center gap-1 text-[13px] font-semibold text-[var(--accent)] underline-offset-2 hover:underline"
+          >
+            {open ? 'Hide precision receipt' : 'Precision receipt'}
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {open && (
+            <div id={evidenceId}>
+              <PrecisionReceipt report={report} swapped={swapped} onSwap={onSwap} />
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
 }
 
 function DiffSegment({
   row,
   cited,
   selected,
+  swapped,
   onSelect,
 }: {
   row: PasteRow;
   cited: SourceItem[];
   selected: boolean;
+  swapped: boolean;
   onSelect: () => void;
 }) {
   const status = row.check.status;
-  const ink =
-    status === 'verified'
+  const precision = row.precision;
+  const ink = precision
+    ? precisionColour(precision.verdict)
+    : status === 'verified'
       ? 'var(--verified)'
       : status === 'weak'
         ? 'var(--warning)'
@@ -500,43 +844,61 @@ function DiffSegment({
           ? 'var(--text-faint)'
           : 'var(--accent)';
   const highlightStyle: React.CSSProperties =
-    status === 'not-checkable'
+    status === 'not-checkable' && !precision
       ? {}
       : {
-          backgroundColor: `color-mix(in srgb, ${ink} ${selected ? 30 : 16}%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${ink} ${selected ? 18 : 8}%, transparent)`,
           boxShadow: `inset 0 -2px 0 ${ink}`,
           padding: '0 2px',
           boxDecorationBreak: 'clone',
           WebkitBoxDecorationBreak: 'clone',
         };
 
-  let body: React.ReactNode = row.claimText;
-  if (status === 'contradicted') {
-    const fix = derivableCorrection(row.claimText, cited);
-    if (fix) {
-      const at = row.claimText.indexOf(fix.wrong.raw);
-      body = (
-        <>
-          {row.claimText.slice(0, at)}
-          <s className="decoration-2" style={{ textDecorationColor: ink }}>
-            {fix.wrong.raw}
-          </s>{' '}
-          <span className="font-semibold" style={{ color: 'var(--verified)' }}>
-            [{fix.correction}]
-          </span>
-          {row.claimText.slice(at + fix.wrong.raw.length)}
-        </>
-      );
+  let body: React.ReactNode;
+  if (swapped && precision?.support_ceiling_rewrite) {
+    body = (
+      <span
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--verified) 16%, transparent)',
+          boxShadow: 'inset 0 -2px 0 var(--verified)',
+          padding: '0 2px',
+        }}
+      >
+        {precision.support_ceiling_rewrite}
+      </span>
+    );
+  } else if (precision) {
+    body = <PrecisionDiffText text={row.claimText} report={precision} />;
+  } else {
+    body = row.claimText;
+    if (status === 'contradicted') {
+      const fix = derivableCorrection(row.claimText, cited);
+      if (fix) {
+        const at = row.claimText.indexOf(fix.wrong.raw);
+        body = (
+          <>
+            {row.claimText.slice(0, at)}
+            <s className="decoration-2" style={{ textDecorationColor: ink }}>
+              {fix.wrong.raw}
+            </s>{' '}
+            <span className="font-semibold" style={{ color: 'var(--verified)' }}>
+              [{fix.correction}]
+            </span>
+            {row.claimText.slice(at + fix.wrong.raw.length)}
+          </>
+        );
+      }
     }
   }
 
+  const label = precision ? PRECISION_VERDICT_LABELS[precision.verdict] : STATUS_LABEL[status];
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      title={`${STATUS_LABEL[status]}. Tap to see its evidence.`}
-      data-status={status}
+      title={`${label}. Tap for the precision receipt.`}
+      data-status={precision?.verdict ?? status}
       className={`text-left transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)] ${
         selected ? 'outline-2 outline-[var(--accent)]' : ''
       } ${status === 'not-checkable' ? 'text-[var(--text-muted)]' : 'text-[var(--text)]'}`}
@@ -551,12 +913,14 @@ function DiffDocument({
   rows,
   sources,
   selectedKey,
+  swappedKeys,
   onSelect,
 }: {
   original: string;
   rows: PasteRow[];
   sources: SourceItem[];
   selectedKey: string | null;
+  swappedKeys: Set<string>;
   onSelect: (key: string) => void;
 }) {
   const segments = useMemo(() => {
@@ -601,6 +965,7 @@ function DiffDocument({
                   .map((n) => sources.find((s) => s.index === n))
                   .filter((s): s is SourceItem => Boolean(s))}
                 selected={selectedKey === segment.row.key}
+                swapped={swappedKeys.has(segment.row.key)}
                 onSelect={() => onSelect(segment.row!.key)}
               />{' '}
             </React.Fragment>
@@ -614,17 +979,17 @@ function DiffDocument({
       <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--border)] pt-3 text-[12.5px] text-[var(--text-muted)]">
         <span>
           <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--verified)' }} />
-          verified
+          supported
         </span>
         <span>
           <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--warning)' }} />
-          weak
+          partial / amber scope slip
         </span>
         <span>
           <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--accent)' }} />
-          not backed
+          red strike = unsupported words
         </span>
-        <span>Tap a marked phrase for its evidence.</span>
+        <span>Tap a marked phrase for its precision receipt.</span>
       </p>
     </section>
   );
@@ -727,6 +1092,8 @@ export function AnswerView({
   const [filter, setFilter] = useState<'all' | 'attention'>('all');
   const [selectedPasteKey, setSelectedPasteKey] = useState<string | null>(null);
   const [proofOpen, setProofOpen] = useState(false);
+  const [swappedCeilings, setSwappedCeilings] = useState<Set<string>>(new Set());
+  const [copiedCorrected, setCopiedCorrected] = useState(false);
   const isChatTurn = turn.intent === 'chat' || turn.intent === 'ambiguous' || turn.mode === 'chat';
 
   const audit = useMemo(
@@ -766,9 +1133,10 @@ export function AnswerView({
         check,
         citations: claim.citations,
         checkable: claim.checkable,
+        precision: turn.precisionReport?.claims[idx],
       };
     });
-  }, [turn.claims, turn.id, turn.kind, turn.sources]);
+  }, [turn.claims, turn.id, turn.kind, turn.precisionReport, turn.sources]);
 
   const stepRows: ClaimRowData[] = useMemo(
     () =>
@@ -938,7 +1306,52 @@ export function AnswerView({
     <div>
       {isWaitingForText ? null : isPaste ? (
         <div className="space-y-5">
-          <VerdictChips counts={counts} />
+          {turn.precisionReport ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="text-[13.5px] text-[var(--text-muted)]" aria-label="Precision verdict summary">
+                {(['SUPPORTED', 'PARTIAL_OVERCLAIM', 'REFUTED', 'CONFLICTING_PRIMARIES', 'UNVERIFIABLE'] as PrecisionVerdict[])
+                  .map((verdict) => ({
+                    verdict,
+                    n: turn.precisionReport!.claims.filter((c, idx) => c.verdict === verdict && turn.claims?.[idx]?.checkable).length,
+                  }))
+                  .filter((part) => part.n > 0)
+                  .map((part, i) => (
+                    <span key={part.verdict}>
+                      {i > 0 && <span aria-hidden="true"> · </span>}
+                      <span className="font-semibold" style={{ color: precisionColour(part.verdict) }}>
+                        {part.n} {PRECISION_VERDICT_LABELS[part.verdict].toLowerCase()}
+                      </span>
+                    </span>
+                  ))}
+                <span> · deterministic gates veto the model score</span>
+              </p>
+              {turn.precisionReport.claims.some((c) => c.support_ceiling_rewrite) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    let corrected = turn.query;
+                    for (const row of pasteRows) {
+                      const ceiling = row.precision?.support_ceiling_rewrite;
+                      if (ceiling && corrected.includes(row.claimText)) {
+                        corrected = corrected.replace(row.claimText, ceiling);
+                      }
+                    }
+                    try {
+                      await navigator.clipboard.writeText(corrected);
+                      setCopiedCorrected(true);
+                      window.setTimeout(() => setCopiedCorrected(false), 1600);
+                    } catch { /* clipboard unavailable */ }
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--verified)]"
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  {copiedCorrected ? 'Corrected text copied' : 'Copy corrected text'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <VerdictChips counts={counts} />
+          )}
           {turn.claimsCapped && (
             <p className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-5 py-3.5 text-[14px] leading-relaxed text-[var(--text)]">
               Only the first {turn.claims!.length} claims were checked. Paste a
@@ -952,18 +1365,29 @@ export function AnswerView({
                 rows={pasteRows}
                 sources={turn.sources}
                 selectedKey={selectedPasteKey}
+                swappedKeys={swappedCeilings}
                 onSelect={selectPasteRow}
               />
             </div>
-            <section
-              aria-label="Checked claims"
-              className="min-w-0"
-            >
+            <section aria-label="Precision audit claims" className="min-w-0">
               <div>
-                <SectionHeading title="Checked claims" action={filterControl} />
+                <SectionHeading title={turn.precisionReport ? 'Precision audit' : 'Checked claims'} action={filterControl} />
               </div>
               <ol className="mt-2 divide-y divide-[var(--border)]">
-                {(visibleRows as PasteRow[]).map((row) => (
+                {(visibleRows as PasteRow[]).map((row) => row.precision ? (
+                  <PrecisionClaimRow
+                    key={row.key}
+                    row={row}
+                    highlighted={selectedPasteKey === row.key}
+                    swapped={swappedCeilings.has(row.key)}
+                    onSwap={() => setSwappedCeilings((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(row.key)) next.delete(row.key);
+                      else next.add(row.key);
+                      return next;
+                    })}
+                  />
+                ) : (
                   <ClaimRow
                     key={row.key}
                     row={row}
@@ -975,7 +1399,7 @@ export function AnswerView({
               </ol>
               {visibleRows.length === 0 && (
                 <p className="px-4 py-4 text-[14px] text-[var(--text-muted)]">
-                  Every checked claim is verified.
+                  Every checked claim is supported.
                 </p>
               )}
             </section>
