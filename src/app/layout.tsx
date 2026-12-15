@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { Fraunces, Nunito_Sans, JetBrains_Mono } from 'next/font/google';
+import { Fraunces, Nunito_Sans, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 
 /*
   Type: Fraunces for warm display headings, Nunito Sans for friendly UI
-  and claims, mono only for ledger data, numbers and statuses.
+  and claims, IBM Plex Mono (--font-mono / .meta-mono) only for ledger
+  data, numbers, statuses and other metadata labels.
 */
 const nunitoSans = Nunito_Sans({
   subsets: ['latin'],
@@ -20,9 +21,9 @@ const fraunces = Fraunces({
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  weight: ['400', '500'],
+  weight: ['400', '500', '600'],
   variable: '--font-mono',
   display: 'swap',
 });
@@ -62,7 +63,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${nunitoSans.variable} ${fraunces.variable} ${jetbrainsMono.variable}`}
+      className={`${nunitoSans.variable} ${fraunces.variable} ${ibmPlexMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

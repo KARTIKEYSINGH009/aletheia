@@ -341,6 +341,7 @@ function memoryLines(thread: Thread): MemoryLine[] {
   const lines: MemoryLine[] = [];
   for (const turn of thread.turns) {
     if (turn.status !== 'completed') continue;
+    if ((turn.sourcesUsed ?? turn.sources.length) === 0 || turn.unsourcedWarning) continue;
     if (!turn.answer && !(turn.kind === 'paste' && turn.claims)) continue;
     lines.push({
       id: `${turn.id}:q`,
@@ -473,7 +474,7 @@ function MemoryPanel({
     .filter((group) => group.lines.length > 0);
   const total = groups.reduce((sum, group) => sum + group.lines.length, 0);
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="What Aletheia remembers">
+    <div className="overlay-drawer fixed inset-0" role="dialog" aria-modal="true" aria-label="What Aletheia remembers">
       <button
         type="button"
         aria-label="Close memory"
@@ -648,15 +649,15 @@ function SpotTheBreach({ onTryOwn }: { onTryOwn: () => void }) {
     }
   };
   return (
-    <div className="spot-panel mt-4 border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-4" aria-label="Spot the scope breach sample challenge">
+    <div className="spot-panel mt-4 border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-4" aria-label="Catch the lie sample challenge">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="micro-label text-[var(--accent)]">Sample · spot the breach</p>
+        <p className="micro-label text-[var(--accent)]">Sample · catch the lie</p>
         <p className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]" aria-live="polite">
           {String(round + 1).padStart(2, '0')}/03 · score {score}/{round + (done ? 1 : 0)}
         </p>
       </div>
       <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">{current.source}</p>
-      <p className="mt-3 text-[15px] font-semibold text-[var(--text)]">One claim widens its source. Which one?</p>
+      <p className="mt-3 text-[15px] font-semibold text-[var(--text)]">A viral post makes one of these claims. Tap the part that is false.</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {current.claims.map((claim, index) => {
           const isBreach = index === current.breach;
@@ -712,8 +713,11 @@ export default function HomePage() {
   const [byoKeys, setByoKeys] = useState<Partial<Record<ByoProvider, string>>>({});
   const [byoTavilyKey, setByoTavilyKey] = useState<string>('');
   const [hasServerTavilyKey, setHasServerTavilyKey] = useState<boolean | null>(null);
+  const [hasSharedGroqKey, setHasSharedGroqKey] = useState<boolean | null>(null);
   const [searchProviders, setSearchProviders] = useState<string[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [activeOverlay, setActiveOverlay] = useState<'threads' | 'model' | 'keys' | 'memory' | null>(null);
+  const settingsOpen = activeOverlay === 'keys';
+  const setSettingsOpen = (open: boolean) => setActiveOverlay(open ? 'keys' : null);
   const [inputMode, setInputMode] = useState<TurnKind>('ask');
   /* Main sections: Ask is the den only; Proof is its own sidebar view. */
   const [mainView, setMainView] = useState<'ask' | 'proof'>('ask');
@@ -723,8 +727,10 @@ export default function HomePage() {
     pastYear: false,
   });
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  const [threadsOpen, setThreadsOpen] = useState<boolean>(false);
-  const [memoryOpen, setMemoryOpen] = useState<boolean>(false);
+  const threadsOpen = activeOverlay === 'threads';
+  const memoryOpen = activeOverlay === 'memory';
+  const setThreadsOpen = (next: boolean | ((v: boolean) => boolean)) => setActiveOverlay((prev) => { const open = typeof next === 'function' ? (next as (v:boolean)=>boolean)(prev === 'threads') : next; return open ? 'threads' : null; });
+  const setMemoryOpen = (open: boolean) => setActiveOverlay(open ? 'memory' : null);
   const [askFocused, setAskFocused] = useState<boolean>(false);
   const [showAvatarSheet, setShowAvatarSheet] = useState<boolean>(false);
   /* v4 agent presence: voice in/out, her spoken line, time-aware greeting. */
@@ -792,16 +798,17 @@ export default function HomePage() {
           data.hasAnthropicKey ||
           data.hasLlamaKey;
         setHasLlmKey(anyKey);
+        setHasSharedGroqKey(Boolean((data as unknown as {hasSharedGroqKey?: boolean}).hasSharedGroqKey ?? data.hasGroqKey));
         setHasServerTavilyKey(data.hasTavilyKey);
         setSearchProviders(data.searchProviders ?? []);
         setSelectedModel((prev) => {
-          const exists = data.models.some((m) => m.id === prev);
-          return exists ? prev : data.defaultModel;
+          const opt = data.models.find((m) => m.id === prev);
+          const provider = providerOfModel(prev);
+          const hasByo = provider !== null && provider !== 'extractive' && Boolean(loadByoKeys()[provider]);
+          return opt && (opt.available || hasByo) ? prev : data.defaultModel;
         });
       })
-      .catch(() => {
-        // Keep fallback options
-      });
+      .catch(() => { setHasSharedGroqKey(false); setHasLlmKey(false); });
   }, []);
 
   // Persist BYO keys to localStorage (browser only, never sent to the server except per-request)
@@ -1074,6 +1081,7 @@ export default function HomePage() {
           updateTurn(targetThreadId, newTurnId, (t) => ({
             ...t,
             status: 'error',
+            followups: [],
             errorMessage,
             needsKeyFallback,
             elapsedMs: Math.round(performance.now() - startedAt),
@@ -1113,7 +1121,10 @@ export default function HomePage() {
             return;
           }
 
-          if (eventName === 'query_rewrite') {
+          if (eventName === 'pipeline') {
+            const pipeline = payload as unknown as Turn['pipeline'];
+            updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, pipeline, sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed }));
+          } else if (eventName === 'query_rewrite') {
             const queries = Array.isArray(payload.queries)
               ? (payload.queries as string[])
               : [];
@@ -1136,6 +1147,7 @@ export default function HomePage() {
               ...t,
               status: 'reading',
               sources,
+              sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : sources.length,
             }));
           } else if (eventName === 'delta') {
             const text = typeof payload.text === 'string' ? payload.text : '';
@@ -1174,7 +1186,8 @@ export default function HomePage() {
               : [];
             updateTurn(targetThreadId!, newTurnId, (t) => ({
               ...t,
-              followups,
+              followups: (typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length) > 0 ? followups : [],
+              sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed,
             }));
           } else if (eventName === 'done') {
             const finalMode =
@@ -1188,6 +1201,8 @@ export default function HomePage() {
               mode: finalMode,
               modelUsed,
               unsourcedWarning,
+              sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length,
+              followups: (typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length) > 0 ? t.followups : [],
               elapsedMs: Math.round(performance.now() - startedAt),
             }));
           } else if (eventName === 'error') {
@@ -1198,6 +1213,7 @@ export default function HomePage() {
             updateTurn(targetThreadId!, newTurnId, (t) => ({
               ...t,
               status: 'error',
+              followups: [],
               errorMessage: message,
               elapsedMs: Math.round(performance.now() - startedAt),
             }));
@@ -1411,6 +1427,18 @@ export default function HomePage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const railIndex = settingsOpen ? 4 : threadsOpen ? 3 : mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
+  const dockNavRef = useRef<HTMLElement>(null);
+  const dockBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [dockPill, setDockPill] = useState<{ top: number; height: number }>({ top: 7, height: 54 });
+  useEffect(() => {
+    const measure = () => {
+      const btn = dockBtnRefs.current[railIndex];
+      if (btn) setDockPill({ top: btn.offsetTop, height: btn.offsetHeight });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [railIndex]);
   const railItems = [
     { plain: 'Ask', Icon: MessageCircleQuestion, action: () => focusAskBox('ask') },
     { plain: 'Paste', Icon: ClipboardPaste, action: () => focusAskBox('paste') },
@@ -1430,14 +1458,15 @@ export default function HomePage() {
             A
           </button>
         </div>
-        <nav className="relative flex flex-col gap-[7px] pt-[7px]">
+        <nav ref={dockNavRef} className="relative flex flex-col gap-[7px] pt-[7px]">
           <span
             aria-hidden="true"
-            className="dock-selection absolute top-[7px] right-[14px] left-[14px] h-[54px]"
-            style={{ transform: `translateY(${railIndex * 61}px)` }}
+            className="dock-selection"
+            style={{ ['--dock-pill-top' as string]: `${dockPill.top}px`, ['--dock-pill-height' as string]: `${dockPill.height}px` }}
           />
           {railItems.map((item, idx) => (
             <button
+              ref={(el) => { dockBtnRefs.current[idx] = el; }}
               key={item.plain} title={item.plain} aria-label={item.plain}
               type="button"
               onClick={item.action}
@@ -1461,7 +1490,7 @@ export default function HomePage() {
       >
       {/* Top utility bar: wordmark, threads, depth, filters, model, keys, theme. */}
       <header className="header-bar sticky top-0 z-30 shrink-0">
-        <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 min-[900px]:flex-nowrap md:px-6">
+        <div className="header-wrap mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2.5 md:px-6">
           <button
             type="button"
             onClick={handleNewThread}
@@ -1498,7 +1527,7 @@ export default function HomePage() {
               />
             </button>
             {threadsOpen && (
-              <div className="fixed top-[54px] left-3 z-40 lg:left-[100px] max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)]">
+              <div className="overlay-popover fixed top-[54px] left-3 lg:left-[100px] max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface)]">
                 <p className="micro-label border-b border-[var(--border)] px-3 py-2 text-[var(--text-faint)]">
                   Past conversations, saved in this browser
                 </p>
@@ -1557,13 +1586,15 @@ export default function HomePage() {
             setFilters={confirmFilters}
           />
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="header-actions flex items-center gap-2">
             <ModelPicker
               models={effectiveModels}
               selectedModel={selectedModel}
               onModelChange={handleModelChange}
               disabled={isStreaming}
               providerKeyStatus={providerKeyStatus}
+              open={activeOverlay === 'model'}
+              onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)}
             />
             <button
               type="button"
@@ -1592,7 +1623,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               className="header-btn shrink-0"
-              title="Optional: use your own API key (stored only in this browser). Default Groq is ready without one."
+              title={hasSharedGroqKey ? 'Optional: use your own API key. Shared Groq is ready without one.' : 'Add your own API key, or use Extractive mode. No shared key is active.'}
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
@@ -1601,7 +1632,7 @@ export default function HomePage() {
                   className={`hidden min-[560px]:inline ${keysSet ? 'text-[var(--verified)]' : 'text-[var(--warning)]'}`}
                 >
                   {' '}
-                  · {ownKeySet ? 'your key' : hasLlmKey ? 'ready' : 'not set'}
+                  · {ownKeySet ? 'your key' : hasSharedGroqKey ? 'ready' : hasSharedGroqKey === null ? 'checking' : 'not set'}
                 </span>
               </span>
             </button>
@@ -1624,7 +1655,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleNewThread}
-                className="header-btn shrink-0"
+                className="header-btn header-new-thread shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden min-[560px]:inline">New thread</span>
@@ -1644,6 +1675,7 @@ export default function HomePage() {
         byoTavilyKey={byoTavilyKey || null}
         onSaveTavilyKey={handleSaveTavilyKey}
         onRemoveTavilyKey={handleRemoveTavilyKey}
+        hasSharedGroqKey={hasSharedGroqKey}
       />
 
       <MemoryPanel
@@ -1852,7 +1884,7 @@ export default function HomePage() {
               <button
                 key={diag.id}
                 type="button"
-                onClick={() => submitQuestion(diag.question, { kind: 'ask' })}
+                onClick={() => { setInputMode('ask'); submitQuestion(diag.question, { kind: 'ask' }); }}
                 style={{ ['--d' as string]: `${420 + diagIdx * 90}ms` }}
                 className="diag-slide grid w-full border-b border-[var(--border)] text-left transition-colors last:border-b-0 hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
               >
@@ -1961,6 +1993,7 @@ export default function HomePage() {
                       keySource={selectedKeySource}
                       onOpenKeySettings={() => setSettingsOpen(true)}
                       disabledReason={askDisabledReason}
+                      fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
                       submitLabel={inputMode === 'paste' ? 'Check claims' : 'Ask her'}
                       rows={inputMode === 'paste' ? 7 : 3}
                       submitOnEnter={inputMode === 'ask'}
@@ -2160,7 +2193,7 @@ export default function HomePage() {
                         handleFeedback(activeThread.id, turn.id, vote)
                       }
                       onRunExtractive={(q) => submitQuestion(q, { forcedMode: 'extractive', kind: 'ask' })}
-                      followups={isLastTurn ? turn.followups : []}
+                      followups={isLastTurn && turn.status === 'completed' && (turn.sourcesUsed ?? turn.sources.length) > 0 && !turn.unsourcedWarning ? turn.followups : []}
                       followupsDisabled={isStreaming}
                       onFollowup={(q) => submitQuestion(q, { kind: 'ask' })}
                       onRetryWithoutFilters={(q) =>
@@ -2204,6 +2237,7 @@ export default function HomePage() {
                     keySource={selectedKeySource}
                     onOpenKeySettings={() => setSettingsOpen(true)}
                     disabledReason={askDisabledReason}
+                    fetchStatus={isStreaming && lastTurn ? { stage: lastTurn.pipeline?.stage === 'reading' ? 'reading' : lastTurn.pipeline?.stage === 'cross-checking' || lastTurn.pipeline?.stage === 'writing' ? 'checking' : 'searching', pageCount: lastTurn.pipeline?.candidates ?? lastTurn.sources.length, claimCount: lastTurn.pipeline?.claimCount ?? lastTurn.claims?.length } : undefined}
                     submitLabel={inputMode === 'paste' ? 'Check claims' : 'Send'}
                     voiceOn={voiceOn}
                     onToggleVoice={toggleVoice}

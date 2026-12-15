@@ -229,16 +229,16 @@ function ColumnHeads() {
       className="hidden border-b border-[var(--border-strong)] md:grid md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]"
     >
       <p className="px-4 py-2">
-        <span className="sec-code text-[var(--accent)]">Trail 01</span>{' '}
-        <span className="micro-label text-[var(--text-faint)]">Claim</span>
+        <span className="meta-mono sec-code text-[var(--accent)]">Trail 01</span>{' '}
+        <span className="meta-mono micro-label text-[var(--text-faint)]">Claim</span>
       </p>
       <span className="relative flex items-center justify-center bg-[var(--void)]">
         <span aria-hidden="true" className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-[var(--border-strong)]" />
         <span aria-hidden="true" className="relative h-[7px] w-[7px] border-2 border-[var(--text-faint)] bg-[var(--void)]" />
       </span>
       <p className="px-4 py-2">
-        <span className="sec-code text-[var(--accent)]">Trail 02</span>{' '}
-        <span className="micro-label text-[var(--text-faint)]">Source receipt</span>
+        <span className="meta-mono sec-code text-[var(--accent)]">Trail 02</span>{' '}
+        <span className="meta-mono micro-label text-[var(--text-faint)]">Source receipt</span>
       </p>
     </div>
   );
@@ -269,7 +269,7 @@ function ReceiptCell({
        exact queries that were searched. Nothing is invented to fill it. */
     return (
       <div className="flex min-h-[96px] flex-col bg-[var(--void)] px-4 py-4">
-        <p className="micro-label" style={{ color: statusColour(check.status) }}>
+        <p className="meta-mono micro-label" style={{ color: statusColour(check.status) }}>
           No receipt
         </p>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
@@ -277,7 +277,7 @@ function ReceiptCell({
         </p>
         {searchedQueries.length > 0 && (
           <div className="mt-auto pt-4">
-            <p className="micro-label text-[var(--text-faint)]">Searched</p>
+            <p className="meta-mono micro-label text-[var(--text-faint)]">Searched</p>
             <ul className="mt-1 space-y-0.5">
               {searchedQueries.slice(0, 3).map((q, idx) => (
                 <li
@@ -305,7 +305,7 @@ function ReceiptCell({
             key={source.index}
             className={idx > 0 ? 'mt-4 border-t border-[var(--border)] pt-3' : undefined}
           >
-            <p className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11.5px] tabular-nums">
+            <p className="meta-mono flex flex-wrap items-baseline gap-x-2 font-mono text-[11.5px] tabular-nums">
               <span className="font-medium text-[var(--accent)]">[{source.index}]</span>
               <span className="text-[var(--text)]">{getDomainLabel(source.domain)}</span>
               <span className="border border-[var(--border-strong)] px-1.5 py-0.5 text-[10px] tracking-[0.06em] text-[var(--text-muted)] uppercase">{source.kind ?? classifySource(source.domain, source.url)}</span>
@@ -399,11 +399,15 @@ function LedgerRow({
   sources,
   searchedQueries,
   highlighted,
+  receiptOnly = false,
 }: {
   row: LedgerRowData;
   sources: SourceItem[];
   searchedQueries: string[];
   highlighted?: boolean;
+  /** Paste split view: claim lives in the left document, so this row is
+      the Trail 02 receipt only (header + receipt + inspection bay). */
+  receiptOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const ink = statusColour(row.check.status);
@@ -440,8 +444,12 @@ function LedgerRow({
         }
         if (e.key === 'Escape' && expanded) setExpanded(false);
       }}
-      className={`ledger-row relative grid scroll-mt-32 border-b border-[var(--border)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)] ${
-        highlighted ? 'outline-2 -outline-offset-2 outline-[var(--accent)]' : ''
+      className={`ledger-row relative grid scroll-mt-32 border-b border-[var(--border)] ${
+        receiptOnly ? 'grid-cols-1' : 'md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]'
+      } ${
+        highlighted
+          ? 'paste-receipt--highlighted receipt-flash z-[1] outline-2 -outline-offset-2 outline-[var(--accent)]'
+          : ''
       }`}
     >
       {row.redInk && (
@@ -452,23 +460,48 @@ function LedgerRow({
           <span aria-hidden="true" className="absolute bottom-3 -left-[13px] z-[3] h-[16px] w-[3px] rotate-[24deg] bg-[var(--danger)] opacity-60" />
         </>
       )}
+      {receiptOnly && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-[var(--surface)] px-4 pt-3.5">
+          <span className="meta-mono font-mono text-[12px] font-medium tabular-nums text-[var(--accent)]">
+            {row.indexLabel}
+          </span>
+          <span className="meta-mono micro-label" style={{ color: ink }}>
+            {row.check.label}
+          </span>
+          <span className="meta-mono border border-[var(--border-strong)] px-1.5 py-px font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)] uppercase">
+            {checkBadge(row.check)}
+          </span>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className="meta-mono micro-label ml-auto inline-flex min-h-[36px] items-center border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)] active:bg-[var(--surface-subtle)]"
+          >
+            {expanded ? 'Close inspection' : 'Inspect'}
+          </button>
+          <p className="w-full pb-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+            {row.check.reason}
+          </p>
+        </div>
+      )}
+      {!receiptOnly && (
       <div className="bg-[var(--surface)] px-4 py-4">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-mono text-[12px] font-medium tabular-nums text-[var(--accent)]">
+          <span className="meta-mono font-mono text-[12px] font-medium tabular-nums text-[var(--accent)]">
             {row.indexLabel}
           </span>
           {row.sectionLabel && (
             <span
-              className="micro-label"
+              className="meta-mono micro-label"
               style={{ color: row.redInk ? 'var(--danger)' : 'var(--text-faint)' }}
             >
               {row.sectionLabel}
             </span>
           )}
-          <span className="micro-label" style={{ color: ink }}>
+          <span className="meta-mono micro-label" style={{ color: ink }}>
             {row.check.label}
           </span>
-          <span className="border border-[var(--border-strong)] px-1.5 py-px font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)] uppercase">
+          <span className="meta-mono border border-[var(--border-strong)] px-1.5 py-px font-mono text-[10px] tracking-[0.08em] text-[var(--text-muted)] uppercase">
             {checkBadge(row.check)}
           </span>
         </p>
@@ -498,12 +531,13 @@ function LedgerRow({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="micro-label mt-3 inline-flex min-h-[44px] items-center border border-[var(--border)] bg-[var(--surface)] px-3 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)] active:bg-[var(--surface-subtle)] md:min-h-[36px]"
+          className="meta-mono micro-label mt-3 inline-flex min-h-[44px] items-center border border-[var(--border)] bg-[var(--surface)] px-3 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)] active:bg-[var(--surface-subtle)] md:min-h-[36px]"
         >
           {expanded ? 'Close inspection' : 'Inspect this claim'}
         </button>
       </div>
-      <Gutter status={row.check.status} colour={row.gutterColour} />
+      )}
+      {!receiptOnly && <Gutter status={row.check.status} colour={row.gutterColour} />}
       <ReceiptCell
         claimText={row.claimText}
         check={row.check}
@@ -516,25 +550,25 @@ function LedgerRow({
         /* Inspection bay: full width, optional, answer reads fine without it */
         <section
           aria-label={`Inspection bay for claim ${row.indexLabel}`}
-          className="bay-open border-t-2 border-[var(--accent)] bg-[var(--void)] md:col-span-3"
+          className={`bay-open border-t-2 border-[var(--accent)] bg-[var(--void)] ${receiptOnly ? '' : 'md:col-span-3'}`}
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2">
             <h3>
-              <span className="sec-code text-[var(--accent)]">BAY.{row.indexLabel}</span>{' '}
-              <span className="micro-label text-[var(--text-muted)]">Inspection bay · how this claim was checked</span>
+              <span className="meta-mono sec-code text-[var(--accent)]">BAY.{row.indexLabel}</span>{' '}
+              <span className="meta-mono micro-label text-[var(--text-muted)]">Inspection bay · how this claim was checked</span>
             </h3>
-            <span className="font-mono text-[11px] text-[var(--text-faint)]">Esc closes</span>
+            <span className="meta-mono font-mono text-[11px] text-[var(--text-faint)]">Esc closes</span>
           </div>
-          <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
-            <div className="bay-from-left border-b border-[var(--border)] px-4 py-3.5 md:border-r md:border-b-0">
-              <p className="micro-label text-[var(--text-faint)]">The claim</p>
+          <div className={receiptOnly ? 'grid' : 'grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'}>
+            <div className={`bay-from-left border-b border-[var(--border)] px-4 py-3.5 ${receiptOnly ? '' : 'md:border-r md:border-b-0'}`}>
+              <p className="meta-mono micro-label text-[var(--text-faint)]">The claim</p>
               <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--text)]">{row.claimText}</p>
               <p className="mt-2 font-mono text-[11.5px]" style={{ color: ink }}>
                 {row.check.label} · {checkBadge(row.check)}
               </p>
             </div>
-            <div className="bay-from-right border-b border-[var(--border)] px-4 py-3.5 md:border-r md:border-b-0">
-              <p className="micro-label text-[var(--text-faint)]">The source</p>
+            <div className={`bay-from-right border-b border-[var(--border)] px-4 py-3.5 ${receiptOnly ? '' : 'md:border-r md:border-b-0'}`}>
+              <p className="meta-mono micro-label text-[var(--text-faint)]">The source</p>
               {cited.length === 0 ? (
                 <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
                   No source was fetched for this claim, so there is nothing to
@@ -553,7 +587,7 @@ function LedgerRow({
               ))}
             </div>
             <div className="px-4 py-3.5">
-              <p className="micro-label text-[var(--text-faint)]">The check · code, not opinion</p>
+              <p className="meta-mono micro-label text-[var(--text-faint)]">The check · code, not opinion</p>
               <ul className="mt-2 space-y-2">
                 {readout.map((line, idx) => (
                   <li
@@ -686,9 +720,9 @@ function DirectBanner({
   return (
     <section aria-label="Direct answer" className="instrument-frame bg-[var(--direct-bg)] px-4 py-4 md:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2><span className="sec-code text-[var(--direct-muted)]">Trail 00</span> <span className="micro-label text-[var(--direct-muted)]">Direct answer · her verdict</span></h2>
+        <h2><span className="meta-mono sec-code text-[var(--direct-muted)]">Trail 00</span> <span className="meta-mono micro-label text-[var(--direct-muted)]">Direct answer · her verdict</span></h2>
         {counts.total > 0 && (
-          <p className="font-mono text-[11.5px] tabular-nums text-[var(--direct-muted)]">
+          <p className="meta-mono font-mono text-[11.5px] tabular-nums text-[var(--direct-muted)]">
             <span className="text-[var(--on-direct-verified)]">{counts.verified} verified</span>
             {' · '}
             <span className="text-[var(--on-direct-warning)]">{counts.weak} weak</span>
@@ -727,14 +761,14 @@ function DirectBanner({
                 <dd className="display-type font-mono text-[44px] leading-none font-semibold tabular-nums" style={{ color: item.colour }}>
                   {item.n}
                 </dd>
-                <dt className="micro-label mt-1.5 text-[var(--direct-muted)]">{item.label}</dt>
+                <dt className="meta-mono micro-label mt-1.5 text-[var(--direct-muted)]">{item.label}</dt>
               </div>
             ))}
           </dl>
         )}
       </div>
       {directCheck && (
-        <p className="mt-2 font-mono text-[11px] tracking-[0.08em] text-[var(--direct-muted)] uppercase">
+        <p className="meta-mono mt-2 font-mono text-[11px] tracking-[0.08em] text-[var(--direct-muted)] uppercase">
           {directCheck.label} · {checkBadge(directCheck)}
         </p>
       )}
@@ -861,7 +895,17 @@ function DiffSegment({
   onSelect: () => void;
 }) {
   const status = row.check.status;
-  const ink = statusColour(status);
+  /* Paste highlight ink: verified forest green, weak amber, and
+     unverified / contradicted / scope-breach burnt orange (--accent).
+     Not-checkable stays unhighlighted grey. */
+  const ink =
+    status === 'verified'
+      ? 'var(--verified)'
+      : status === 'weak'
+        ? 'var(--warning)'
+        : status === 'not-checkable'
+          ? 'var(--text-faint)'
+          : 'var(--accent)';
   const tag =
     status === 'verified'
       ? 'Verified'
@@ -869,18 +913,24 @@ function DiffSegment({
         ? 'Check failed'
         : status === 'not-found'
           ? 'Not found'
-          : status === 'weak'
-            ? 'Weak'
-            : 'Not checkable';
+          : status === 'scope-breach'
+            ? 'Scope breach'
+            : status === 'weak'
+              ? 'Weak'
+              : 'Not checkable';
+  const highlightStyle: React.CSSProperties =
+    status === 'not-checkable'
+      ? {}
+      : {
+          backgroundColor: `color-mix(in srgb, ${ink} ${selected ? 30 : 17}%, transparent)`,
+          boxShadow: `inset 0 -2px 0 ${ink}`,
+          padding: '0 2px',
+          boxDecorationBreak: 'clone',
+          WebkitBoxDecorationBreak: 'clone',
+        };
 
   let body: React.ReactNode = row.claimText;
-  if (status === 'verified') {
-    body = (
-      <span className="underline decoration-2 underline-offset-4" style={{ textDecorationColor: ink }}>
-        {row.claimText}
-      </span>
-    );
-  } else if (status === 'contradicted') {
+  if (status === 'contradicted') {
     const fix = derivableCorrection(row.claimText, cited);
     if (fix) {
       const at = row.claimText.indexOf(fix.wrong.raw);
@@ -896,38 +946,28 @@ function DiffSegment({
           {row.claimText.slice(at + fix.wrong.raw.length)}
         </>
       );
-    } else {
-      body = (
-        <span>
-          <span aria-hidden="true" style={{ color: ink }}>[</span>
-          {row.claimText}
-          <span aria-hidden="true" style={{ color: ink }}>]</span>
-        </span>
-      );
     }
-  } else if (status === 'weak' || status === 'not-found') {
-    body = (
-      <span>
-        <span aria-hidden="true" style={{ color: ink }}>[</span>
-        {row.claimText}
-        <span aria-hidden="true" style={{ color: ink }}>]</span>
-      </span>
-    );
   }
+  body = (
+    <span className={`paste-claim-mark paste-claim-mark--${status}`} style={highlightStyle}>
+      {body}
+    </span>
+  );
 
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      title={`${tag}. Tap for the evidence row.`}
-      className={`text-left transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)] ${
-        selected ? 'bg-[var(--accent-subtle)] outline-1 outline-[var(--accent)]' : ''
+      title={`${tag}. Tap to jump to its Trail 02 receipt.`}
+      data-status={status}
+      className={`paste-claim paste-claim--${status} text-left transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-subtle)] ${
+        selected ? 'paste-claim--selected outline-2 outline-[var(--accent)]' : ''
       } ${status === 'not-checkable' ? 'text-[var(--text-muted)]' : 'text-[var(--text)]'}`}
     >
       {body}
       <sup
-        className="ml-1 font-mono text-[9.5px] font-medium tracking-[0.08em] whitespace-nowrap uppercase"
+        className="meta-mono ml-1 font-mono text-[9.5px] font-medium tracking-[0.08em] whitespace-nowrap uppercase"
         style={{ color: ink }}
       >
         {tag}
@@ -980,9 +1020,11 @@ function DiffDocument({
   return (
     <section aria-label="Pasted document with audit marks" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2 md:px-5">
-        <h2><span className="sec-code text-[var(--accent)]">Trail 01</span> <span className="micro-label text-[var(--text-muted)]">Document · diff marks</span></h2>
-        <p className="font-mono text-[11px] text-[var(--text-faint)]">
-          underline verified · strike + [correction] wrong figure · [brackets] unsupported
+        <h2><span className="meta-mono sec-code text-[var(--accent)]">Trail 01</span> <span className="meta-mono micro-label text-[var(--text-muted)]">Your document · claims</span></h2>
+        <p className="meta-mono flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[var(--text-muted)]">
+          <span><span aria-hidden="true" className="mr-1 inline-block h-[9px] w-[9px] align-[-1px]" style={{ backgroundColor: 'color-mix(in srgb, var(--verified) 45%, transparent)', boxShadow: 'inset 0 -2px 0 var(--verified)' }} />verified</span>
+          <span><span aria-hidden="true" className="mr-1 inline-block h-[9px] w-[9px] align-[-1px]" style={{ backgroundColor: 'color-mix(in srgb, var(--warning) 45%, transparent)', boxShadow: 'inset 0 -2px 0 var(--warning)' }} />weak</span>
+          <span><span aria-hidden="true" className="mr-1 inline-block h-[9px] w-[9px] align-[-1px]" style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 45%, transparent)', boxShadow: 'inset 0 -2px 0 var(--accent)' }} />not found / contradicted / scope</span>
         </p>
       </div>
       <div className="px-4 py-4 text-[16px] leading-[1.85] whitespace-pre-wrap md:px-5">
@@ -1006,7 +1048,9 @@ function DiffDocument({
         )}
       </div>
       <p className="border-t border-[var(--border)] px-4 py-2 text-[12px] text-[var(--text-muted)] md:px-5">
-        Tap a marked sentence to open its evidence row below. A correction is
+        Tap a highlighted phrase to jump to its Trail 02 receipt
+        <span className="lg:hidden"> below</span>
+        <span className="hidden lg:inline"> on the right</span>. A correction is
         inserted only where the fetched passage holds exactly one figure with
         the same unit; otherwise the strike and receipt stand alone.
       </p>
@@ -1024,7 +1068,7 @@ function WaitingLedger({ turn }: { turn: Turn }) {
       <ol>
         <li className="grid border-b border-[var(--border)] md:grid-cols-[minmax(0,1fr)_56px_minmax(0,1fr)]">
           <div className="px-4 py-4">
-            <p><span className="sec-code text-[var(--accent)]">Trail 00</span> <span className="micro-label text-[var(--text-faint)]">On the trail · live</span></p>
+            <p><span className="meta-mono sec-code text-[var(--accent)]">Trail 00</span> <span className="meta-mono micro-label text-[var(--text-faint)]">On the trail · live</span></p>
             <p className="mt-1.5 font-mono text-[12.5px] text-[var(--text)]">
               {turn.status === 'rewriting' && 'REWRITING QUERY'}
               {turn.status === 'searching' && 'SEARCHING LIVE SOURCES'}
@@ -1032,6 +1076,53 @@ function WaitingLedger({ turn }: { turn: Turn }) {
               {turn.status === 'streaming' && 'WRITING CHECKED ANSWER'}
               <span aria-hidden="true" className="state-tick ml-2 inline-block h-[8px] w-[8px] bg-[var(--accent)]" />
             </p>
+            {(() => {
+              /* Live fetching steps. Counts are real pipeline state only:
+                 queries actually rewritten, pages actually fetched,
+                 claims actually extracted (paste) or sources in hand. */
+              const activeStep =
+                turn.status === 'reading' ? 1 : turn.status === 'streaming' ? 2 : 0;
+              const claimCount = turn.claims?.length ?? 0;
+              const steps = [
+                `Searching live sources${turn.rewrittenQueries.length > 0 ? ` · ${turn.rewrittenQueries.length} ${turn.rewrittenQueries.length === 1 ? 'query' : 'queries'}` : ''}`,
+                turn.sources.length > 0
+                  ? `Reading ${turn.sources.length} ${turn.sources.length === 1 ? 'page' : 'pages'}`
+                  : 'Reading pages',
+                claimCount > 0
+                  ? `Cross-checking ${claimCount} ${claimCount === 1 ? 'claim' : 'claims'}`
+                  : turn.sources.length > 0
+                    ? `Cross-checking against ${turn.sources.length} ${turn.sources.length === 1 ? 'source' : 'sources'}`
+                    : 'Cross-checking claims',
+              ];
+              return (
+                <ol aria-label="Fetching progress" className="fetch-steps mt-3 space-y-1">
+                  {steps.map((label, idx) => {
+                    const state = idx < activeStep ? 'done' : idx === activeStep ? 'active' : 'pending';
+                    return (
+                      <li
+                        key={label}
+                        aria-current={state === 'active' ? 'step' : undefined}
+                        className={`fetch-step fetch-step--${state} meta-mono font-mono text-[12px] tabular-nums ${
+                          state === 'active'
+                            ? 'font-medium text-[var(--text)]'
+                            : state === 'done'
+                              ? 'text-[var(--text-soft)]'
+                              : 'text-[var(--text-faint)]'
+                        }`}
+                      >
+                        <span aria-hidden="true" className={state === 'done' ? 'text-[var(--verified)]' : state === 'active' ? 'text-[var(--accent)]' : undefined}>
+                          {state === 'done' ? '[ok]' : state === 'active' ? '[..]' : '[  ]'}
+                        </span>{' '}
+                        {label}
+                        {state === 'active' && (
+                          <span aria-hidden="true" className="state-tick ml-2 inline-block h-[8px] w-[8px] bg-[var(--accent)]" />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              );
+            })()}
             {turn.statusNote && (
               <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-soft)]">
                 {turn.statusNote}
@@ -1075,7 +1166,7 @@ function WaitingLedger({ turn }: { turn: Turn }) {
             </div>
             <Gutter status="weak" colour="var(--accent)" />
             <div className="bg-[var(--void)] px-4 py-4">
-              <p className="micro-label text-[var(--text-faint)]">Receipt pending</p>
+              <p className="meta-mono micro-label text-[var(--text-faint)]">Receipt pending</p>
               <div className="mt-2.5 space-y-2">
                 <span className="block h-[10px] w-3/4 bg-[var(--surface-subtle)]" />
                 <span className="block h-[10px] w-1/2 bg-[var(--surface-subtle)]" />
@@ -1231,7 +1322,7 @@ export function AnswerView({
         <div className="flex items-start gap-2.5">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-2.5">
-            <p className="micro-label">Request failed</p>
+            <p className="meta-mono micro-label">Request failed</p>
             <p className="leading-relaxed text-[var(--text)]">
               {turn.errorMessage || 'An upstream error prevented answer generation.'}
             </p>
@@ -1274,8 +1365,12 @@ export function AnswerView({
   const selectPasteRow = (key: string) => {
     setSelectedPasteKey(key);
     setFilter('all');
+    /* Jump to the matching Trail 02 receipt (right column on desktop,
+       below the document on phones) and keep it highlighted. */
     requestAnimationFrame(() => {
-      document.getElementById(key)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const el = document.getElementById(key);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus({ preventScroll: true });
     });
   };
 
@@ -1291,6 +1386,11 @@ export function AnswerView({
               shorter passage to check the rest.
             </p>
           )}
+          {/* Claim vs receipt split: document left, Trail 02 receipts
+              right on desktop; stacked on phones. Left panel sticks and
+              scrolls internally so long pastes stay beside receipts. */}
+          <div className="paste-split grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="paste-doc-scroll min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
           <DiffDocument
             original={turn.query}
             rows={pasteRows}
@@ -1298,10 +1398,11 @@ export function AnswerView({
             selectedKey={selectedPasteKey}
             onSelect={selectPasteRow}
           />
-          <section aria-label="Paste and check ledger" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
+          </div>
+          <section aria-label="Paste and check receipts" className="instrument-frame min-w-0 border border-[var(--border-strong)] bg-[var(--surface)]">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2">
-              <h2><span className="sec-code text-[var(--accent)]">Trail 02</span> <span className="micro-label text-[var(--text-muted)]">Evidence ledger</span></h2>
-              <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
+              <h2><span className="meta-mono sec-code text-[var(--accent)]">Trail 02</span> <span className="meta-mono micro-label text-[var(--text-muted)]">Source receipts</span></h2>
+              <p className="meta-mono font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
                 {(() => {
                   const counts = countVerdicts(pasteRows.map((r) => r.check));
                   return `${counts.verified} verified · ${counts.weak} weak${counts.scopeBreach > 0 ? ` · ${counts.scopeBreach} scope breach` : ''} · ${counts.notFound + counts.failed} not found`;
@@ -1311,7 +1412,6 @@ export function AnswerView({
             <div className="border-b border-[var(--border)] px-4 py-2.5">
               <VerdictStrip statuses={pasteRows.map((r) => r.check.status)} />
             </div>
-            <ColumnHeads />
             <ol>
               {visiblePasteRows.map((row) => (
                 <LedgerRow
@@ -1320,15 +1420,17 @@ export function AnswerView({
                   sources={turn.sources}
                   searchedQueries={turn.rewrittenQueries}
                   highlighted={selectedPasteKey === row.key}
+                  receiptOnly
                 />
               ))}
             </ol>
             {visiblePasteRows.length === 0 && (
               <p className="px-4 py-4 text-[13px] text-[var(--text-muted)]">
-                Every checked claim is verified. Switch to All to see the rows.
+                Every checked claim is verified. Switch to All to see the receipts.
               </p>
             )}
           </section>
+          </div>
           {turn.sources.length === 0 && filtersActive && onRetryWithoutFilters && (
             <RetryWithoutFilters turn={turn} onRetry={onRetryWithoutFilters} />
           )}
@@ -1336,7 +1438,7 @@ export function AnswerView({
       ) : isExtractive ? (
         <section aria-label="Extractive answer" className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="border-b border-[var(--border)] px-4 py-3">
-            <h2><span className="sec-code text-[var(--accent)]">Trail 01</span> <span className="micro-label text-[var(--text-muted)]">Extractive mode · no LLM key</span></h2>
+            <h2><span className="meta-mono sec-code text-[var(--accent)]">Trail 01</span> <span className="meta-mono micro-label text-[var(--text-muted)]">Extractive mode · no LLM key</span></h2>
             <p className="mt-1.5 max-w-[78ch] text-[14px] leading-relaxed text-[var(--text-soft)]">
               No model wrote this. The passages below were fetched from live
               web sources for your question, shown as fetched. Add your own
@@ -1380,13 +1482,13 @@ export function AnswerView({
             </>
           ) : (
             <div className="px-4 py-4">
-              <p className="micro-label text-[var(--danger)]">Insufficient evidence</p>
+              <p className="meta-mono micro-label text-[var(--danger)]">Insufficient evidence</p>
               <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--text)]">
                 I do not know. Live web search returned zero accessible
                 sources for this query, so nothing can be shown or checked.
               </p>
               {turn.rewrittenQueries.length > 0 && (
-                <p className="mt-2 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
+                <p className="meta-mono mt-2 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
                   Searched: {turn.rewrittenQueries.join(' · ')}
                 </p>
               )}
@@ -1402,13 +1504,13 @@ export function AnswerView({
         <div className="instrument-frame border border-[var(--border-strong)] bg-[var(--surface)]">
           {insufficient && (
             <div className="border-b border-[var(--danger-border)] bg-[var(--danger-subtle)] px-4 py-3.5">
-              <p className="micro-label text-[var(--danger)]">Insufficient evidence</p>
+              <p className="meta-mono micro-label text-[var(--danger)]">Insufficient evidence</p>
               <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--text)]">
                 I do not know. No source was fetched for this query, so no
                 step below can be verified.
               </p>
               {turn.rewrittenQueries.length > 0 && (
-                <p className="mt-1.5 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
+                <p className="meta-mono mt-1.5 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
                   Searched: {turn.rewrittenQueries.join(' · ')}
                 </p>
               )}
@@ -1558,8 +1660,8 @@ export function AnswerView({
       {turn.status === 'completed' && (
         <section aria-label="Grounding" className="mt-4 border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-[var(--border)] px-4 py-2">
-            <h2><span className="sec-code text-[var(--accent)]">Trail 03</span> <span className="micro-label text-[var(--text-muted)]">Grounding · where this came from</span></h2>
-            <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
+            <h2><span className="meta-mono sec-code text-[var(--accent)]">Trail 03</span> <span className="meta-mono micro-label text-[var(--text-muted)]">Grounding · where this came from</span></h2>
+            <p className="meta-mono font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
               {turn.sources.length} fetched · {usedIndices.length} used · {unusedCount} unused
               {isExtractive ? ' · extractive' : ''}
               {turn.unsourcedWarning ? ' · unsourced' : ''}

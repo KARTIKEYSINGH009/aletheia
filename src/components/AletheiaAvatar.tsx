@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { renderFoxWarp, FOX_WARP_REST, type FoxWarpParams } from '@/lib/foxWarp';
+import { FOX_FULL, FOX_HEADCROP } from '@/lib/foxImage';
 
 /*
   Aletheia, the exact chosen fox. Zero slicing: the whole image is
@@ -100,32 +101,40 @@ export function AletheiaAvatar({
   state = 'idle',
   size = 120,
   label,
+  onReady,
 }: {
   state?: AvatarState;
   size?: number;
   label?: string;
+  /**
+   * Optional: fired once per size after the first warped canvas frame
+   * has actually been drawn (the moment the crossfade starts).
+   * The crossfade itself is internal; parents do not need to wire this.
+   */
+  onReady?: () => void;
 }) {
   const rootRef = useRef<HTMLSpanElement>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
   const shadowRef = useRef<HTMLSpanElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const small = size < 56;
   const warp = size >= 64;
-  const [src, setSrc] = useState<string | null>(null);
-  const [fullSrc, setFullSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    import('@/lib/foxImage').then((mod) => {
-      if (!alive) return;
-      setFullSrc(mod.FOX_FULL);
-      setSrc(small ? mod.FOX_HEADCROP : mod.FOX_FULL);
-    }).catch(() => { /* placeholder stays */ });
-    return () => { alive = false; };
-  }, [small]);
+  /*
+    Static exact fox, synchronously in the first render at opacity 1.
+    The old dynamic import left the hero blank until its chunk landed.
+    The canvas starts at opacity 0 and only crossfades in after
+    renderFoxWarp reports a first frame actually drawn.
+    readyForSize (not a plain boolean) means a size change falls back
+    to the static image until the new size's first frame is drawn.
+  */
+  const src = small ? FOX_HEADCROP : FOX_FULL;
+  const fullSrc = FOX_FULL;
+  const [readyForSize, setReadyForSize] = useState<number | null>(null);
+  const canvasReady = warp && readyForSize === size;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -151,10 +160,14 @@ export function AletheiaAvatar({
       if (warp && canvasRef.current) {
         const ok = renderFoxWarp(canvasRef.current, fullSrc, val, size * dpr);
         if (ok && !warpLive) {
+          // First frame is on the canvas: now, and only now, crossfade.
+          // State drives the opacity styles in JSX so the CSS transition
+          // runs; the static img stays opacity 1 until this moment, and
+          // stays forever if WebGL/texture never becomes ready.
           warpLive = true;
-          canvasRef.current.style.opacity = '1';
-          if (imgRef.current) imgRef.current.style.opacity = '0';
           root.dataset.foxWarp = 'webgl';
+          setReadyForSize(size);
+          onReadyRef.current?.();
         }
       }
       root.dataset.rigRot = val.rot.toFixed(2);
@@ -390,17 +403,39 @@ export function AletheiaAvatar({
       data-avatar-state={state}
       data-avatar-size={small ? 'small' : size >= 96 ? 'large' : 'medium'}
       data-exact-fox="true"
+      data-fox-ready={canvasReady ? 'true' : 'false'}
+      data-fox-warp={canvasReady ? 'webgl' : 'static'}
       className={small ? 'avatar-root avatar-fox-small' : 'avatar-root avatar-fox-exact'}
       style={{ width: size, height: size }}
     >
       {!small && <span ref={shadowRef} className="avatar-ground-shadow" aria-hidden="true" />}
       {!small && state === 'verified' && <span className="avatar-verdict-ring" aria-hidden="true" />}
       <span ref={wrapRef} className="avatar-fox-wrap" aria-hidden="true">
-        {src && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img ref={imgRef} src={src} alt="" draggable={false} />
+        {/* Always rendered with a real src at opacity 1: no blank hero,
+            and the permanent fallback if WebGL never draws a frame. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="avatar-fox-img"
+          src={src}
+          alt=""
+          draggable={false}
+          decoding="sync"
+          fetchPriority={size >= 96 ? 'high' : 'auto'}
+          style={{
+            opacity: canvasReady ? 0 : 1,
+            transition: 'opacity 240ms ease',
+          }}
+        />
+        {warp && (
+          <canvas
+            ref={canvasRef}
+            className="avatar-fox-canvas"
+            style={{
+              opacity: canvasReady ? 1 : 0,
+              transition: 'opacity 240ms ease',
+            }}
+          />
         )}
-        {warp && <canvas ref={canvasRef} className="avatar-fox-canvas" style={{ opacity: 0 }} />}
       </span>
       {size >= 34 && (
         <span className="avatar-status-dot" aria-hidden="true" style={{ background: statusColour(state) }} />

@@ -8,6 +8,22 @@ interface CandidateResult {
   title: string;
   snippet: string;
   provider?: string;
+  /**
+   * Passage already fetched from the provider's own API (Wikipedia extract).
+   * Only set when the text was really retrieved, so verification can fall
+   * back to it if the canonical page fetch itself is blocked.
+   */
+  excerpt?: string;
+}
+
+/** Real-count progress from the search/verify pipeline (for SSE pipeline events). */
+export interface SearchProgress {
+  stage: 'searching' | 'reading';
+  message: string;
+  candidates: number;
+  verified: number;
+  sourcesUsed: number;
+  providersTried: string[];
 }
 
 interface SearchRun {
@@ -54,6 +70,8 @@ export interface SearchOptions {
   maxSources?: number;
   /** Cap on queries searched. Depth sets the default. */
   maxQueries?: number;
+  /** Called with real candidate/verified counts as search progresses. */
+  onProgress?: (progress: SearchProgress) => void;
 }
 
 const DEPTH_LIMITS: Record<Depth, { maxSources: number; maxQueries: number; candidates: number }> = {
@@ -224,8 +242,9 @@ async function readLimitedText(response: Response, maxBytes: number): Promise<st
       if (done) break;
       if (value) {
         const remaining = maxBytes - total;
-        chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
-        total += value.byteLength;
+        const kept = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        chunks.push(kept);
+        total += kept.byteLength;
       }
     }
   } finally {
@@ -309,7 +328,50 @@ function unwrapDuckDuckGoUrl(rawHref: string): string | null {
   }
 }
 
-function parseDuckDuckGoLite(html: string): CandidateResult[] {
+/** DuckDuckGo serves a bot challenge (often HTTP 202) instead of results
+ *  from many hosted IPs. That page has no results to parse; naming it lets
+ *  the chain move on to the Wikipedia fallback instead of reporting a
+ *  parser failure. */
+export function isDuckDuckGoBotWall(html: string): boolean {
+  return /bots use DuckDuckGo|complete the following challenge|anomaly-modal|Unfortunately, bots/i.test(html);
+}
+
+/**
+ * Generic DuckDuckGo parser fallback: any anchor whose href unwraps to an
+ * external URL (uddg= redirect or direct), whatever classes/attribute order
+ * the markup uses. Snippet is the visible text between this anchor and the
+ * next result anchor. Bot-wall/internal/ad links yield nothing.
+ */
+export function parseDuckDuckGoGeneric(html: string): CandidateResult[] {
+  if (isDuckDuckGoBotWall(html)) return [];
+  const anchorRegex = /<a\b[^>]*\bhref=(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
+  const links: Array<{ url: string; title: string; pos: number; end: number }> = [];
+  const seen = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = anchorRegex.exec(html)) !== null) {
+    const href = match[1] ?? match[2] ?? match[3] ?? '';
+    const url = unwrapDuckDuckGoUrl(href);
+    if (!url || seen.has(url)) continue;
+    if (url.includes('duckduckgo.com/y.js') || url.includes('ad_domain=')) continue;
+    const title = stripTags(match[4] ?? '');
+    if (title.length < 3) continue;
+    seen.add(url);
+    links.push({ url, title, pos: match.index, end: match.index + match[0].length });
+  }
+  return links.map((link, i) => {
+    const nextPos = i + 1 < links.length ? links[i + 1].pos : Math.min(html.length, link.end + 1200);
+    const between = stripTags(html.slice(link.end, nextPos))
+      .replace(/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?\s*/i, '')
+      .trim();
+    return {
+      url: link.url,
+      title: link.title,
+      snippet: between.length >= 20 ? between.slice(0, 240) : '',
+    };
+  });
+}
+
+export function parseDuckDuckGoLite(html: string): CandidateResult[] {
   const results: CandidateResult[] = [];
   const linkRegex = /<a\b[^>]*class=["'][^"']*result-link[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>|<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*result-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
   const snippetRegex = /<td\b[^>]*class=["'][^"']*result-snippet[^"']*["'][^>]*>([\s\S]*?)<\/td>/gi;
@@ -341,10 +403,10 @@ function parseDuckDuckGoLite(html: string): CandidateResult[] {
     });
   }
 
-  return results;
+  return results.length > 0 ? results : parseDuckDuckGoGeneric(html);
 }
 
-function parseDuckDuckGoHtml(html: string): CandidateResult[] {
+export function parseDuckDuckGoHtml(html: string): CandidateResult[] {
   const results: CandidateResult[] = [];
   const linkRegex = /<a\b[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>|<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*result__a[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
   const snippetRegex = /<(?:a|div|span)\b[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div|span)>/gi;
@@ -376,7 +438,7 @@ function parseDuckDuckGoHtml(html: string): CandidateResult[] {
     });
   }
 
-  return results;
+  return results.length > 0 ? results : parseDuckDuckGoGeneric(html);
 }
 
 async function searchDuckDuckGoLite(query: string): Promise<CandidateResult[]> {
@@ -424,9 +486,153 @@ async function searchDuckDuckGoHtml(query: string): Promise<CandidateResult[]> {
     7000
   );
 
-  if (!res || res.response.status !== 200) return [];
-  const html = await readLimitedText(res.response, 350_000);
+  if (res && res.response.status === 200) {
+    const html = await readLimitedText(res.response, 350_000);
+    const parsed = parseDuckDuckGoHtml(html);
+    if (parsed.length > 0) return parsed;
+  }
+
+  // GET is often bot-walled (202 challenge); the form POST sometimes is not.
+  const postRes = await safeFetchPublic(
+    'https://html.duckduckgo.com/html/',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: 'https://html.duckduckgo.com',
+        Referer: 'https://html.duckduckgo.com/',
+      },
+      body: new URLSearchParams({ q: query }).toString(),
+    },
+    7000
+  );
+  if (!postRes || postRes.response.status !== 200) return [];
+  const html = await readLimitedText(postRes.response, 350_000);
   return parseDuckDuckGoHtml(html);
+}
+
+const WIKI_STOPWORDS = new Set([
+  'what', 'when', 'where', 'which', 'who', 'whom', 'why', 'how', 'is', 'are',
+  'was', 'were', 'the', 'of', 'in', 'on', 'at', 'for', 'to', 'a', 'an', 'and',
+  'or', 'does', 'do', 'did', 'can', 'could', 'should', 'would', 'with', 'from',
+  'into', 'about', 'please', 'tell', 'me', 'explain', 'define', 'meaning',
+]);
+const WIKI_UNIT_WORDS = new Set(['kelvin', 'celsius', 'fahrenheit', 'centigrade']);
+
+/** Factual/encyclopedic shape that Wikipedia can actually settle. Live,
+ *  local, transactional and official-record queries are excluded: a stale
+ *  encyclopedia page must never pose as a current/official source. */
+export function isFactualQuery(query: string): boolean {
+  const q = query.toLowerCase();
+  if (/\b(latest|current|currently|today|tonight|tomorrow|yesterday|news|price|pricing|weather|forecast|stock|share price|near me|login|sign in|download|buy|book a|ticket|opening hours|official website|notification|deadline|last date|admission)\b/.test(q)) {
+    return false;
+  }
+  const content = q.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/)
+    .filter((w) => w.length >= 3 && !WIKI_STOPWORDS.has(w));
+  return content.length >= 2;
+}
+
+export function cleanWikipediaQuery(query: string, dropUnits = false): string {
+  return query.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/)
+    .filter((w) => w.length >= 2 && !WIKI_STOPWORDS.has(w) && !(dropUnits && WIKI_UNIT_WORDS.has(w)))
+    .join(' ')
+    .trim();
+}
+
+const wikiCache = new Map<string, { at: number; items: CandidateResult[] }>();
+
+/**
+ * Keyless Wikipedia/Wikimedia fallback via the MediaWiki Action API
+ * (generator=search + extracts). Two query variants: stopwords stripped,
+ * then unit words stripped too — "boiling point of liquid nitrogen in
+ * Kelvin" ranks Liquid helium first verbatim, but "boiling point liquid
+ * nitrogen" ranks Liquid nitrogen first with "77 K" in its extract.
+ * Candidates are relevance-scored on title/extract token overlap and must
+ * match at least two content tokens, so unrelated pages never verify.
+ */
+async function searchWikipedia(query: string, run: SearchRun): Promise<CandidateResult[]> {
+  if (!isFactualQuery(query)) return [];
+  const variants = Array.from(new Set([
+    cleanWikipediaQuery(query, true),
+    cleanWikipediaQuery(query),
+  ])).filter((v) => v.split(/\s+/).filter(Boolean).length >= 2);
+  if (variants.length === 0) return [];
+
+  const cacheKeyWiki = variants.join('|');
+  const hit = wikiCache.get(cacheKeyWiki);
+  if (hit && Date.now() - hit.at < CANDIDATE_CACHE_MS) {
+    run.cached = true;
+    return hit.items;
+  }
+
+  const contentTokens = Array.from(new Set(cleanWikipediaQuery(query).split(/\s+/).filter((w) => w.length >= 3)));
+  const byUrl = new Map<string, CandidateResult & { score: number; rank: number }>();
+
+  for (const variant of variants) {
+    const params = new URLSearchParams({
+      action: 'query',
+      generator: 'search',
+      gsrsearch: variant,
+      gsrlimit: '5',
+      gsrnamespace: '0',
+      prop: 'extracts|info|description',
+      exintro: '1',
+      explaintext: '1',
+      inprop: 'url',
+      format: 'json',
+      formatversion: '2',
+    });
+    const res = await fetchWithRetry(
+      `https://en.wikipedia.org/w/api.php?${params.toString()}`,
+      { headers: { Accept: 'application/json', 'User-Agent': 'Aletheia/1.0 (keyless verification research; en.wikipedia.org API)' } },
+      run,
+      7000
+    );
+    if (!res?.ok) continue;
+    const data = (await res.json().catch(() => null)) as {
+      query?: { pages?: Array<{ title?: string; fullurl?: string; extract?: string; description?: string; index?: number }> };
+    } | null;
+    for (const page of data?.query?.pages ?? []) {
+      const url = page.fullurl;
+      const title = (page.title ?? '').trim();
+      const extract = (page.extract ?? '').replace(/\s+/g, ' ').trim();
+      if (!url || !title || extract.length < 75) continue;
+      const titleLower = title.toLowerCase();
+      const extractLower = extract.toLowerCase();
+      let matched = 0;
+      let score = 0;
+      for (const token of contentTokens) {
+        const inTitle = titleLower.includes(token);
+        const inExtract = extractLower.includes(token);
+        if (inTitle || inExtract) matched += 1;
+        if (inTitle) score += 3;
+        if (inExtract) score += 1;
+      }
+      if (matched < Math.min(2, contentTokens.length)) continue;
+      const existing = byUrl.get(url);
+      const rank = page.index ?? 99;
+      if (!existing || score > existing.score) {
+        byUrl.set(url, {
+          url,
+          title,
+          snippet: extract.slice(0, 240),
+          excerpt: extract.slice(0, 1400),
+          provider: 'Wikipedia',
+          score,
+          rank,
+        });
+      }
+    }
+    // First variant already found a strong title match; skip the second call.
+    if (Array.from(byUrl.values()).some((c) => c.score >= 7)) break;
+  }
+
+  const items = Array.from(byUrl.values())
+    .sort((a, b) => b.score - a.score || a.rank - b.rank)
+    .slice(0, 5)
+    .map(({ score: _score, rank: _rank, ...item }) => item);
+  if (items.length > 0) wikiCache.set(cacheKeyWiki, { at: Date.now(), items });
+  return items;
 }
 
 async function searchTavily(query: string, byoTavilyKey: string | undefined, options: SearchOptions, run: SearchRun, routeDomains: string[]): Promise<CandidateResult[]> {
@@ -571,6 +777,12 @@ async function searchSingleQuery(
     run.providersTried.push('DuckDuckGo HTML');
     general = (await searchDuckDuckGoHtml(query)).map((r) => ({ ...r, provider: 'DuckDuckGo' }));
   }
+  if (general.length === 0 && !options.filters?.officialOnly && !options.filters?.pastYear && isFactualQuery(query)) {
+    // Keyless factual fallback: DuckDuckGo bot-walls many hosted IPs, so a
+    // factual query must not end at zero sources when Wikipedia can settle it.
+    run.providersTried.push('Wikipedia');
+    general = await searchWikipedia(query, run);
+  }
   const items = [...primary, ...general];
   if (items.length > 0) candidateCache.set(key, { at: Date.now(), items });
   return items;
@@ -643,6 +855,32 @@ function isBlockedOrEmptyPage(title: string, text: string): boolean {
 }
 
 async function verifyCandidate(candidate: CandidateResult): Promise<Omit<VerifiedSource, 'index'> | null> {
+  const live = await verifyCandidateLive(candidate);
+  if (live) return live;
+  // The provider API already returned real fetched text (Wikipedia extract).
+  // If the canonical page fetch is blocked, that fetched passage is still a
+  // verified source — unlike a search snippet, which is never enough alone.
+  const prefetched = candidate.excerpt?.replace(/\s+/g, ' ').trim() ?? '';
+  if (prefetched.length < 75) return null;
+  let domain = '';
+  try {
+    domain = new URL(candidate.url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+  if (isBlockedOrEmptyPage(candidate.title, prefetched)) return null;
+  return {
+    url: candidate.url,
+    domain,
+    title: (candidate.title || domain).slice(0, 180),
+    snippet: (candidate.snippet || prefetched).slice(0, 240).trim(),
+    excerpt: prefetched.slice(0, 1400),
+    kind: classifySource(domain, candidate.url),
+    provider: candidate.provider,
+  };
+}
+
+async function verifyCandidateLive(candidate: CandidateResult): Promise<Omit<VerifiedSource, 'index'> | null> {
   const cached = verifiedCache.get(normalizeUrlForDedup(candidate.url));
   if (cached && Date.now() - cached.at < VERIFIED_CACHE_MS) return cached.item;
   const fetched = await safeFetchPublic(candidate.url, { method: 'GET' }, FETCH_TIMEOUT_MS);
@@ -700,8 +938,12 @@ async function verifyCandidate(candidate: CandidateResult): Promise<Omit<Verifie
         ? candidate.snippet
         : bodyText) || finalTitle;
 
-  const snippet = rawSnippet.replace(/\s+/g, ' ').trim().slice(0, 240);
-  const excerpt = `${description ? `${description} ` : ''}${bodyText}`
+  const snippet = (candidate.excerpt && candidate.snippet.length >= 40 ? candidate.snippet : rawSnippet)
+    .replace(/\s+/g, ' ').trim().slice(0, 240);
+  // Prefetched API extract first: it is the passage that matched the query
+  // (e.g. "boiling point of about -196 C (77 K)"), which a long page's
+  // opening paragraphs can otherwise push past the excerpt cap.
+  const excerpt = `${candidate.excerpt ? `${candidate.excerpt} ` : ''}${description ? `${description} ` : ''}${bodyText}`
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 1400);
@@ -731,6 +973,7 @@ export async function searchAndVerifySourcesWithStatus(
     retries: run.retries,
     candidates,
     verified,
+    sourcesUsed: verified,
     route,
     note: verified > 0 ? `Search: ${Array.from(new Set(run.providersTried)).join(' -> ') || 'cache'}${run.cached ? ' (cached)' : ''}. ${verified} verified source${verified === 1 ? '' : 's'}${route ? `, ${route} route` : ''}.` : `Search found no verified sources via ${Array.from(new Set(run.providersTried)).join(' -> ') || 'no provider'}.`,
   });
@@ -744,6 +987,22 @@ export async function searchAndVerifySourcesWithStatus(
   ).slice(0, options.maxQueries ?? limits.maxQueries);
 
   if (uniqueQueries.length === 0) return { sources: [], status: makeStatus(0, 0) };
+
+  const progress = (stage: SearchProgress['stage'], message: string, candidates: number, verified: number) => {
+    try {
+      options.onProgress?.({
+        stage,
+        message,
+        candidates,
+        verified,
+        sourcesUsed: verified,
+        providersTried: Array.from(new Set(run.providersTried)),
+      });
+    } catch {
+      // Progress reporting must never break search.
+    }
+  };
+  progress('searching', `Searching ${uniqueQueries.length} ${uniqueQueries.length === 1 ? 'query' : 'queries'} across live sources.`, 0, 0);
 
   // Run search queries in parallel
   const rawResultLists = await Promise.all(
@@ -817,17 +1076,23 @@ export async function searchAndVerifySourcesWithStatus(
     if (candidates.length >= limits.candidates) break;
   }
 
-  if (candidates.length === 0) return { sources: [], status: makeStatus(0, 0) };
+  let candidateCount = candidates.length;
+  progress(
+    'reading',
+    candidates.length > 0
+      ? `Reading ${candidates.length} candidate ${candidates.length === 1 ? 'page' : 'pages'} to verify fetched text.`
+      : 'No candidate pages from the first search pass.',
+    candidates.length,
+    0
+  );
 
   // Verify candidate URLs live with bounded concurrency (batch of 6)
   const verified: Omit<VerifiedSource, 'index'>[] = [];
   const seenFinalUrls = new Set<string>();
   const batchSize = 6;
 
-  for (let i = 0; i < candidates.length && verified.length < maxSources; i += batchSize) {
-    const batch = candidates.slice(i, i + batchSize);
+  const verifyBatch = async (batch: CandidateResult[]) => {
     const settled = await Promise.all(batch.map((c) => verifyCandidate(c)));
-
     for (const item of settled) {
       if (!item) continue;
       const normFinal = normalizeUrlForDedup(item.url);
@@ -838,10 +1103,41 @@ export async function searchAndVerifySourcesWithStatus(
       verified.push(item);
       if (verified.length >= maxSources) break;
     }
+  };
+
+  for (let i = 0; i < candidates.length && verified.length < maxSources; i += batchSize) {
+    await verifyBatch(candidates.slice(i, i + batchSize));
+    progress('reading', `Fetched and verified ${verified.length} of ${candidates.length} candidate pages so far.`, candidates.length, verified.length);
+  }
+
+  // Rescue: candidates existed but none verified (bot-walls, dead pages), or
+  // there were none at all. A factual query still gets the keyless Wikipedia
+  // fallback before this run is allowed to report zero sources.
+  const wikiAlreadyTried =
+    run.providersTried.includes('Wikipedia') ||
+    candidates.some((c) => c.provider === 'Wikipedia');
+  if (
+    verified.length === 0 &&
+    !wikiAlreadyTried &&
+    !options.filters?.officialOnly &&
+    !options.filters?.pastYear
+  ) {
+    const factualQuery = uniqueQueries.find((q) => isFactualQuery(q));
+    if (factualQuery) {
+      run.providersTried.push('Wikipedia');
+      progress('searching', 'First pass verified nothing. Trying the keyless Wikipedia fallback.', candidateCount, 0);
+      const wikiCandidates = await searchWikipedia(factualQuery, run);
+      candidateCount += wikiCandidates.length;
+      if (wikiCandidates.length > 0) {
+        progress('reading', `Reading ${wikiCandidates.length} Wikipedia ${wikiCandidates.length === 1 ? 'page' : 'pages'} to verify fetched text.`, candidateCount, 0);
+        await verifyBatch(wikiCandidates.slice(0, maxSources));
+        progress('reading', `Fetched and verified ${verified.length} Wikipedia source(s).`, candidateCount, verified.length);
+      }
+    }
   }
 
   const sources = verified.map((item, idx) => ({ index: idx + 1, ...item }));
-  return { sources, status: makeStatus(candidates.length, sources.length, sources) };
+  return { sources, status: makeStatus(candidateCount, sources.length, sources) };
 }
 
 export async function searchAndVerifySources(queries: string[], byoTavilyKey?: string, options: SearchOptions = {}): Promise<VerifiedSource[]> {
@@ -853,6 +1149,6 @@ export function configuredSearchProviders(): string[] {
   if (process.env.TAVILY_API_KEY?.trim()) providers.push('Tavily (server)');
   if (process.env.SERPER_API_KEY?.trim()) providers.push('Serper (server)');
   if (process.env.BRAVE_API_KEY?.trim()) providers.push('Brave (server)');
-  providers.push('Crossref/OpenAlex/PubMed/arXiv when relevant', 'DuckDuckGo fallback');
+  providers.push('Crossref/OpenAlex/PubMed/arXiv when relevant', 'DuckDuckGo fallback', 'Wikipedia fallback (keyless, factual)');
   return providers;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ByoProvider, ModelOption } from '@/lib/types';
 
@@ -13,6 +13,13 @@ interface ModelPickerProps {
   disabled?: boolean;
   /** Where each provider's key comes from, for the status label. */
   providerKeyStatus: Record<ByoProvider, ProviderKeyStatus>;
+  /**
+   * Controlled open state. Omit to let the picker manage its own
+   * open/closed state internally (the original behaviour).
+   */
+  open?: boolean;
+  /** Called whenever the picker requests an open-state change. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 const PROVIDER_ORDER: Array<ByoProvider | 'extractive'> = [
@@ -40,10 +47,14 @@ function providerOf(modelId: string): ByoProvider | 'extractive' | null {
   return null;
 }
 
-/** Short model name for display: the part after the provider prefix. */
+/**
+ * Short model name for display: the part after the provider prefix.
+ * Extractive reads "Extractive · No LLM" in the header button
+ * (provider label + this), never the long "Live sources, no LLM".
+ */
 function shortName(model: ModelOption): string {
   const provider = providerOf(model.id);
-  if (provider === 'extractive') return 'Live sources, no LLM';
+  if (provider === 'extractive') return 'No LLM';
   const raw = model.id.slice(model.id.indexOf(':') + 1);
   return raw.split('/').pop() ?? raw;
 }
@@ -72,8 +83,18 @@ export function ModelPicker({
   onModelChange,
   disabled = false,
   providerKeyStatus,
+  open: controlledOpen,
+  onOpenChange,
 }: ModelPickerProps) {
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (controlledOpen === undefined) setUncontrolledOpen(next);
+      onOpenChange?.(next);
+    },
+    [controlledOpen, onOpenChange]
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -108,7 +129,7 @@ export function ModelPicker({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   const handlePanelKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -132,7 +153,7 @@ export function ModelPicker({
   };
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="model-picker-root relative min-w-0">
       <button
         ref={buttonRef}
         type="button"
@@ -144,10 +165,10 @@ export function ModelPicker({
             ? `Model: ${PROVIDER_LABELS[selectedProvider ?? 'extractive']} ${shortName(selected)}. Change model`
             : 'Change model'
         }
-        onClick={() => setOpen((v) => !v)}
-        className="header-btn max-w-[150px] min-[480px]:max-w-[190px] disabled:cursor-not-allowed disabled:opacity-50 min-[560px]:max-w-[250px]"
+        onClick={() => setOpen(!open)}
+        className="header-btn model-picker-btn max-w-[190px] min-w-0 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <span className="truncate">
+        <span className="min-w-0 truncate">
           <span className="text-[var(--text-muted)]">
             {selectedProvider ? PROVIDER_LABELS[selectedProvider] : 'Model'}
           </span>
@@ -170,14 +191,14 @@ export function ModelPicker({
           role="listbox"
           aria-label="Choose a model"
           onKeyDown={handlePanelKeyDown}
-          className="fixed top-[54px] right-3 z-40 max-h-[min(70vh,520px)] w-[min(330px,calc(100vw-24px))] overflow-y-auto rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] py-1.5"
+          className="overlay-popover fixed top-[54px] right-3 z-50 max-h-[min(70vh,520px)] w-[min(330px,calc(100vw-24px))] overflow-y-auto rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] py-1.5"
         >
           {groups.map((group, groupIdx) => (
             <div
               key={group.provider}
               className={groupIdx > 0 ? 'mt-1 border-t border-[var(--border)] pt-1' : undefined}
             >
-              <p className="px-3 pt-1.5 pb-1 text-[10.5px] font-semibold tracking-[0.1em] text-[var(--text-faint)] uppercase">
+              <p className="meta-mono px-3 pt-1.5 pb-1 text-[var(--text-faint)]">
                 {group.label}
               </p>
               {group.options.map((model) => {

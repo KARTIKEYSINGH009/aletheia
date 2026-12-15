@@ -18,6 +18,7 @@ import type {
   Depth,
   HistoryMessage,
   PasteClaim,
+  PipelineStage,
   SearchFilters,
   SearchStatus,
   SourceItem,
@@ -89,7 +90,7 @@ export async function POST(request: NextRequest) {
   try {
     body = (await request.json()) as AskRequestBody;
   } catch {
-    return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    return Response.json({ error: 'Invalid JSON request body.', status: 'error', sourcesUsed: 0, followups: [] }, { status: 400 });
   }
 
   const kind = body.kind === 'paste' ? 'paste' : 'ask';
@@ -97,13 +98,13 @@ export async function POST(request: NextRequest) {
   const maxLength = kind === 'paste' ? 8000 : 2000;
   if (!query) {
     return Response.json(
-      { error: kind === 'paste' ? 'Paste some text to check.' : 'A non-empty query is required.' },
+      { error: kind === 'paste' ? 'Paste some text to check.' : 'A non-empty query is required.', status: 'error', sourcesUsed: 0, followups: [] },
       { status: 400 }
     );
   }
   if (query.length > maxLength) {
     return Response.json(
-      { error: `Input exceeds maximum length of ${maxLength} characters.` },
+      { error: `Input exceeds maximum length of ${maxLength} characters.`, status: 'error', sourcesUsed: 0, followups: [] },
       { status: 400 }
     );
   }
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
     });
     if (!check.ok) {
       return Response.json(
-        { error: check.error, code: check.code, canUseOwnKey: true },
+        { error: check.error, code: check.code, canUseOwnKey: true, status: 'error', sourcesUsed: 0, followups: [] },
         { status: check.status }
       );
     }
@@ -156,6 +157,9 @@ export async function POST(request: NextRequest) {
           'No LLM API key is available right now. Add your own key in Keys (Groq, OpenRouter, Anthropic, or Llama API), or run clearly labelled extractive mode using live web sources.',
         code: 'MISSING_API_KEY',
         canUseExtractive: true,
+        status: 'error',
+        sourcesUsed: 0,
+        followups: [],
       },
       { status: 503 }
     );
@@ -170,6 +174,29 @@ export async function POST(request: NextRequest) {
         controller.enqueue(encoder.encode(formatSseEvent(event, data)));
       };
 
+      // Real pipeline counts for the UI guard and live fetching steps.
+      // sourcesUsed only ever counts sources actually fetched+verified.
+      let sourcesUsed = 0;
+      let queryCount = 0;
+      let candidateCount = 0;
+      const sendPipeline = (
+        stage: PipelineStage,
+        message: string,
+        extra: { candidates?: number; claimCount?: number; providersTried?: string[] } = {}
+      ) => {
+        if (typeof extra.candidates === 'number') candidateCount = extra.candidates;
+        send('pipeline', {
+          stage,
+          message,
+          queryCount,
+          candidates: candidateCount,
+          sourcesUsed,
+          verified: sourcesUsed,
+          ...(extra.claimCount !== undefined ? { claimCount: extra.claimCount } : {}),
+          ...(extra.providersTried ? { providersTried: extra.providersTried } : {}),
+        });
+      };
+
       try {
         if (kind === 'paste') {
           await runPasteCheck();
@@ -181,28 +208,65 @@ export async function POST(request: NextRequest) {
           err instanceof Error && err.message
             ? err.message
             : 'An unexpected error occurred while processing the request.';
-        send('error', { message });
+        sendPipeline('error', message);
+        // Guard contract: on error followups are always empty, whatever
+        // was fetched before the failure.
+        send('error', { message, error: message, status: 'error', sourcesUsed, followups: [] });
       } finally {
         controller.close();
       }
 
       async function runAsk() {
+        sendPipeline('rewriting', 'Breaking the question into searchable claims.');
         const rewrittenQueries = await rewriteSearchQueries(query, history, provider);
         const queries = rewrittenQueries.length > 0 ? rewrittenQueries : [query];
-        send('query_rewrite', { queries });
+        queryCount = queries.length;
+        send('query_rewrite', { queries, queryCount, sourcesUsed: 0, stage: 'searching' });
+        // The search function's onProgress emits the 'searching' pipeline
+        // event with real provider counts; no duplicate emit here.
 
         const searchResult = await searchAndVerifySourcesWithStatus(
           queries,
           byoTavilyKey,
-          searchOptions
+          {
+            ...searchOptions,
+            onProgress: (p) => {
+              sourcesUsed = p.sourcesUsed;
+              sendPipeline(p.stage, p.message, {
+                candidates: p.candidates,
+                providersTried: p.providersTried,
+              });
+            },
+          }
         );
         let verifiedSources = searchResult.sources;
-        send('search_status', { searchStatus: searchResult.status });
-        send('status', { message: searchResult.status.note });
-        send('sources', { sources: publicSources(verifiedSources) });
+        sourcesUsed = verifiedSources.length;
+        candidateCount = searchResult.status.candidates;
+        send('search_status', {
+          searchStatus: searchResult.status,
+          sourcesUsed,
+          candidates: candidateCount,
+          verified: sourcesUsed,
+        });
+        send('status', { message: searchResult.status.note, sourcesUsed });
+        send('sources', { sources: publicSources(verifiedSources), sourcesUsed });
+        sendPipeline(
+          'cross-checking',
+          sourcesUsed > 0
+            ? `Cross-checking claims against ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`
+            : 'No fetched sources to cross-check against.'
+        );
 
         let fullAnswer = '';
         const unsourcedWarning = verifiedSources.length === 0;
+        sendPipeline(
+          'writing',
+          provider
+            ? `Writing the checked answer from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`
+            : sourcesUsed > 0
+              ? `Extracting findings directly from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'} (no LLM).`
+              : 'No sources fetched, so the extractive answer can only say so.'
+        );
 
         if (provider && depth === 'deep' && verifiedSources.length > 0) {
           // Deep: draft first, audit the draft in code, then run a second
@@ -225,7 +289,9 @@ export async function POST(request: NextRequest) {
           if (weakSteps.length > 0) {
             send('status', {
               message: `Deep second pass: searching again for ${weakSteps.length} weak or missing ${weakSteps.length === 1 ? 'step' : 'steps'}.`,
+              sourcesUsed,
             });
+            sendPipeline('searching', `Deep second pass: searching again for ${weakSteps.length} weak or missing ${weakSteps.length === 1 ? 'step' : 'steps'}.`, { claimCount: weakSteps.length });
             const extraLists = await Promise.all(
               weakSteps.map((step) =>
                 searchAndVerifySources([step.text.slice(0, 180)], byoTavilyKey, {
@@ -240,8 +306,10 @@ export async function POST(request: NextRequest) {
             for (const list of extraLists) {
               verifiedSources = mergeSources(verifiedSources, list);
             }
+            sourcesUsed = verifiedSources.length;
             if (verifiedSources.length > before) {
-              send('sources', { sources: publicSources(verifiedSources) });
+              send('sources', { sources: publicSources(verifiedSources), sourcesUsed });
+              sendPipeline('cross-checking', `Cross-checking against all ${sourcesUsed} fetched sources after the deep second pass.`);
               send('status', {
                 message: `Deep second pass added ${verifiedSources.length - before} new ${verifiedSources.length - before === 1 ? 'source' : 'sources'}. Rewriting the answer against all fetched passages.`,
               });
@@ -293,33 +361,47 @@ export async function POST(request: NextRequest) {
             ...auditNow.steps.map((step) => ({ claim: step.text, citations: step.citations, check: step.check })),
           ].filter((item) => item.citations.length > 0 && (item.check.status === 'weak' || (item.check.status === 'verified' && item.check.overlap < 0.8)));
           if (borderline.length > 0) {
-            send('status', { message: 'Meaning check on borderline claims. Code checks already ran first.' });
+            send('status', { message: 'Meaning check on borderline claims. Code checks already ran first.', sourcesUsed });
+            sendPipeline('cross-checking', `Meaning-checking ${borderline.length} borderline ${borderline.length === 1 ? 'claim' : 'claims'} against fetched passages.`, { claimCount: borderline.length });
             const overrides = await judgeEntailment(provider, borderline.map((item) => ({
               claim: item.claim,
               check: item.check,
               passage: item.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter(Boolean).map((src) => `${src!.title}. ${src!.excerpt}`).join(' '),
             })));
-            if (Object.keys(overrides).length > 0) send('checks', { checkOverrides: overrides });
+            if (Object.keys(overrides).length > 0) send('checks', { checkOverrides: overrides, sourcesUsed });
           }
         }
 
-        const followups = await generateFollowups(
-          query,
-          fullAnswer,
-          verifiedSources,
-          provider
-        );
-        send('followups', { followups });
+        sourcesUsed = verifiedSources.length;
+        // Guard: no fetched sources (or no answer) means no follow-ups and
+        // nothing for memory to carry. generateFollowups would otherwise
+        // invent deterministic questions for an unsourced run.
+        const followups =
+          sourcesUsed === 0 || !fullAnswer.trim()
+            ? []
+            : await generateFollowups(query, fullAnswer, verifiedSources, provider);
+        send('followups', { followups, sourcesUsed });
+        sendPipeline('done', `Finished with ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`);
         send('done', {
           final: true,
+          status: 'completed',
+          error: null,
           mode: provider ? 'llm' : 'extractive',
           model: provider ? `${provider.provider}:${provider.model}` : 'extractive:live',
-          unsourcedWarning,
+          unsourcedWarning: sourcesUsed === 0,
+          sourcesUsed,
+          searchStatus: {
+            ...searchResult.status,
+            candidates: candidateCount,
+            verified: sourcesUsed,
+            sourcesUsed,
+          },
         });
       }
 
       async function runPasteCheck() {
-        send('query_rewrite', { queries: [] });
+        sendPipeline('rewriting', 'Reading the pasted text and splitting it into checkable claims.');
+        send('query_rewrite', { queries: [], queryCount: 0, sourcesUsed: 0, stage: 'searching' });
         send('status', {
           message: provider
             ? 'Splitting the pasted text into claims. The model only splits; code checks.'
@@ -331,9 +413,12 @@ export async function POST(request: NextRequest) {
         const claims: PasteClaim[] = allClaims.slice(0, MAX_PASTE_CLAIMS);
         const checkable = claims.filter((c) => c.checkable);
 
+        queryCount = checkable.length;
         send('status', {
           message: `Checking ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'} against live sources${claimsCapped ? ` (first ${MAX_PASTE_CLAIMS} claims only)` : ''}.`,
+          sourcesUsed: 0,
         });
+        sendPipeline('searching', `Searching live sources for ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'}.`, { claimCount: checkable.length });
 
         // Search per claim, three claims at a time, sources merged globally.
         let verifiedSources: VerifiedSource[] = [];
@@ -348,6 +433,7 @@ export async function POST(request: NextRequest) {
             { depth, filters, maxSources: sourcesPerClaim, maxQueries: 1 }
           );
           if (!pasteSearch.status) pasteSearch.status = result.status;
+          candidateCount += result.status.candidates;
           return result.sources;
         };
 
@@ -365,7 +451,10 @@ export async function POST(request: NextRequest) {
               ...already,
             ]);
           });
+          sourcesUsed = verifiedSources.length;
+          sendPipeline('reading', `Fetched ${sourcesUsed} verified ${sourcesUsed === 1 ? 'source' : 'sources'} for ${Math.min(i + 3, checkable.length)} of ${checkable.length} claims so far.`, { claimCount: checkable.length });
         }
+        sendPipeline('cross-checking', `Cross-checking ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} against ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
 
         const assignCitations = () => {
           for (const claim of checkable) {
@@ -393,7 +482,9 @@ export async function POST(request: NextRequest) {
           if (weakClaims.length > 0) {
             send('status', {
               message: `Deep second pass: searching again for ${weakClaims.length} unverified ${weakClaims.length === 1 ? 'claim' : 'claims'}.`,
+              sourcesUsed,
             });
+            sendPipeline('searching', `Deep second pass: searching again for ${weakClaims.length} unverified ${weakClaims.length === 1 ? 'claim' : 'claims'}.`, { claimCount: weakClaims.length });
             for (const claim of weakClaims) {
               const found = await searchAndVerifySources(
                 [`${claim.text.slice(0, 140)} official source`],
@@ -408,6 +499,8 @@ export async function POST(request: NextRequest) {
               ]);
             }
             assignCitations();
+            sourcesUsed = verifiedSources.length;
+            sendPipeline('cross-checking', `Cross-checking again against ${sourcesUsed} fetched sources after the deep second pass.`, { claimCount: checkable.length });
           }
         }
 
@@ -424,12 +517,17 @@ export async function POST(request: NextRequest) {
             for (const claim of checkable) if (overrides[claim.text]) claim.checkOverride = overrides[claim.text];
           }
         }
+        sourcesUsed = verifiedSources.length;
         if (pasteSearch.status) {
-          send('search_status', { searchStatus: { ...pasteSearch.status, verified: verifiedSources.length } });
-          send('status', { message: pasteSearch.status.note });
+          send('search_status', {
+            searchStatus: { ...pasteSearch.status, verified: sourcesUsed, sourcesUsed },
+            sourcesUsed,
+            verified: sourcesUsed,
+          });
+          send('status', { message: pasteSearch.status.note, sourcesUsed });
         }
-        send('sources', { sources: publicSources(verifiedSources) });
-        send('claims', { claims, claimsCapped });
+        send('sources', { sources: publicSources(verifiedSources), sourcesUsed });
+        send('claims', { claims, claimsCapped, sourcesUsed });
 
         let verified = 0;
         let failed = 0;
@@ -456,13 +554,18 @@ export async function POST(request: NextRequest) {
               `${String(idx + 1).padStart(2, '0')}. ${claim.text}${claim.citations.map((n) => ` [${n}]`).join('')}`
           ),
         ].join('\n');
+        sendPipeline('writing', `Writing the claim-by-claim verdict from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
         send('delta', { text: summary });
-        send('followups', { followups: [] });
+        send('followups', { followups: [], sourcesUsed });
+        sendPipeline('done', `Finished checking ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} with ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
         send('done', {
           final: true,
+          status: 'completed',
+          error: null,
           mode: provider ? 'llm' : 'extractive',
           model: provider ? `${provider.provider}:${provider.model}` : 'extractive:live',
-          unsourcedWarning: verifiedSources.length === 0,
+          unsourcedWarning: sourcesUsed === 0,
+          sourcesUsed,
         });
       }
     },

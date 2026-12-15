@@ -14,6 +14,7 @@ interface ApiKeySettingsProps {
   byoTavilyKey: string | null;
   onSaveTavilyKey: (key: string) => void;
   onRemoveTavilyKey: () => void;
+  hasSharedGroqKey?: boolean | null;
 }
 
 const PROVIDER_META: Record<
@@ -66,6 +67,7 @@ export function ApiKeySettings({
   byoTavilyKey,
   onSaveTavilyKey,
   onRemoveTavilyKey,
+  hasSharedGroqKey = null,
 }: ApiKeySettingsProps) {
   const [provider, setProvider] = useState<ByoProvider>('groq');
   const [input, setInput] = useState('');
@@ -145,7 +147,7 @@ export function ApiKeySettings({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--overlay)] px-4 pt-[10vh]"
+      className="overlay-drawer fixed inset-0 flex items-start justify-center bg-[var(--overlay)] px-4 pt-[10vh]"
       onClick={onClose}
       role="presentation"
     >
@@ -173,9 +175,12 @@ export function ApiKeySettings({
 
         <div className="px-4 py-4">
           <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
-            Aletheia is ready by default on a shared Groq key, with fair-use
-            limits. Using your own key is optional: it overrides the default,
-            lifts the shared limits, and unlocks Deep depth. Your keys are
+            {hasSharedGroqKey
+              ? 'Aletheia is ready by default on a shared Groq key, with fair-use limits. Using your own key is optional: it overrides the default, lifts the shared limits, and unlocks Deep depth.'
+              : hasSharedGroqKey === null
+                ? 'Checking whether a shared Groq key is active on this deployment.'
+                : 'No shared Groq key is active on this deployment yet. Add your own key below, or switch the model to Extractive · No LLM, which works keyless.'}{' '}
+            Your keys are
             stored only in this browser and sent only to the provider you
             pick, through this site&apos;s server. They are never stored on
             the server, never put in a URL, and never shown after saving.

@@ -10,8 +10,37 @@ export interface SearchStatus {
   retries: number;
   candidates: number;
   verified: number;
+  /** Same count as `verified`, named for the UI memory/follow-up guard. */
+  sourcesUsed: number;
   route: string | null;
   note: string;
+}
+
+/**
+ * Live pipeline stages emitted by POST /api/ask as SSE `pipeline` events.
+ * Every count is real server state at emit time, never an estimate:
+ * `queryCount` queries actually run, `candidates` candidate URLs found,
+ * `sourcesUsed`/`verified` sources actually fetched and verified so far.
+ */
+export type PipelineStage =
+  | 'rewriting'
+  | 'searching'
+  | 'reading'
+  | 'cross-checking'
+  | 'writing'
+  | 'done'
+  | 'error';
+
+export interface PipelineEvent {
+  stage: PipelineStage;
+  message: string;
+  queryCount: number;
+  candidates: number;
+  sourcesUsed: number;
+  verified: number;
+  providersTried?: string[];
+  /** Paste mode: factual claims being checked, when known. */
+  claimCount?: number;
 }
 
 export interface SourceItem {
@@ -102,6 +131,16 @@ export interface ModelsConfigResponse {
   hasSerperKey?: boolean;
   hasBraveKey?: boolean;
   searchProviders?: string[];
+  /** Shared (server env) Groq key present. Alias of hasGroqKey, spelled out
+   *  so the UI never confuses it with a visitor's own BYO key. */
+  hasSharedGroqKey?: boolean;
+  sharedGroqAvailable?: boolean;
+  /** Any server LLM key (Groq/OpenRouter/Anthropic/Llama) present. */
+  hasAnyServerLlmKey?: boolean;
+  /** Extractive mode needs no key and is always available. */
+  keylessExtractiveAvailable?: boolean;
+  /** Keyless search (DuckDuckGo + Wikipedia fallback) is always attempted. */
+  keylessSearchAvailable?: boolean;
   defaultModel: string;
   models: ModelOption[];
 }
@@ -126,6 +165,11 @@ export interface Turn {
   /** Honest pipeline note, for example a Deep second search pass. */
   statusNote?: string;
   searchStatus?: SearchStatus;
+  /** Verified sources actually used this turn (from SSE done/sources).
+   *  Memory/follow-up guard: 0 or status 'error' means no follow-ups. */
+  sourcesUsed?: number;
+  /** Latest SSE `pipeline` event, for live fetching steps with real counts. */
+  pipeline?: PipelineEvent;
   checkOverrides?: Record<string, ClaimCheck>;
   claimsCapped?: boolean;
   status: TurnStatus;

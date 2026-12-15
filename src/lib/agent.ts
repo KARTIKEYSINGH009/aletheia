@@ -77,6 +77,19 @@ export function verdictCounts(turn: Turn): VerdictCounts {
   };
 }
 
+/**
+ * Memory/follow-up guard, shared by UI and server contract: a turn may
+ * only seed memory lines or follow-up questions when it completed with at
+ * least one actually fetched source. Error and zero-source turns carry
+ * nothing forward, however plausible the text looks.
+ */
+export function canCarryMemoryOrFollowups(
+  turn: Pick<Turn, 'status' | 'sources' | 'sourcesUsed' | 'unsourcedWarning'>
+): boolean {
+  if (turn.status !== 'completed' || turn.unsourcedWarning) return false;
+  return (turn.sourcesUsed ?? turn.sources.length) > 0;
+}
+
 function countPhrase(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }

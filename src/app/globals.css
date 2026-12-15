@@ -9,6 +9,7 @@
 */
 :root {
   --bg-canvas: #faf3e7;
+  --bg: var(--bg-canvas);
   --background: var(--bg-canvas);
   --surface: #fffaf1;
   --surface-subtle: #f6ead6;
@@ -26,7 +27,7 @@
   --accent-hover: #a84a15;
   --accent-subtle: #fbe7d3;
   --accent-border: #eda76f;
-  --on-accent: #fffaf1;
+  --on-accent: #ffffff;
   --forest: #2e5d3a;
   --forest-subtle: #e2efe0;
   --direct-bg: #2e4a33;
@@ -57,48 +58,55 @@
   color-scheme: light;
 }
 
+/* Dark: warm near-black den. Surface #181512, border #2A241E,
+   text #FAF3E7, white on burnt-orange primary. No green cast. */
 :root[data-theme="dark"] {
-  --bg-canvas: #1d241c;
-  --surface: #27301f;
-  --surface-subtle: #313d27;
-  --void: #232c1e;
-  --border: #43513a;
-  --border-strong: #5d7050;
-  --text: #fdf3e0;
-  --text-soft: #f0dfc2;
-  --text-muted: #cbb894;
-  --text-faint: #9c8a6d;
-  --accent: #f08a3c;
-  --accent-hover: #ffa25e;
-  --accent-subtle: #4a3421;
-  --accent-border: #9a622f;
-  --on-accent: #2a1a0e;
+  --bg-canvas: #100e0c;
+  --bg: #100e0c;
+  --background: var(--bg-canvas);
+  --surface: #181512;
+  --surface-subtle: #211c17;
+  --surface-muted: var(--surface-subtle);
+  --void: #0d0b09;
+  --border: #2A241E;
+  --border-strong: #453a2e;
+  --text: #FAF3E7;
+  --foreground: var(--text);
+  --text-soft: #e8dcc8;
+  --text-muted: #b8a88f;
+  --muted-foreground: var(--text-muted);
+  --text-faint: #94836a;
+  --accent: #d2691e;
+  --accent-hover: #b85614;
+  --accent-subtle: #3a2716;
+  --accent-border: #8a5426;
+  --on-accent: #ffffff;
   --forest: #9fd0a4;
-  --forest-subtle: #2c4030;
-  --direct-bg: #fdf3e0;
-  --direct-text: #33301f;
+  --forest-subtle: #22301f;
+  --direct-bg: #faf3e7;
+  --direct-text: #2a2118;
   --direct-muted: #77694f;
   --on-direct-verified: #2e7d46;
   --on-direct-warning: #9a6208;
   --on-direct-danger: #b23a2e;
   --verified: #7fd69a;
   --warning: #f0c06a;
-  --warning-subtle: #44381c;
-  --warning-border: #8a6d33;
+  --warning-subtle: #3d2f16;
+  --warning-border: #7a5c28;
   --danger: #ff9d8a;
-  --danger-subtle: #4a2a24;
-  --danger-border: #96544a;
+  --danger-subtle: #40231d;
+  --danger-border: #7d4238;
   --mark-bg: #8a6d1f;
   --mark-text: #fff7dd;
-  --overlay: rgb(10 14 9 / 0.66);
+  --overlay: rgb(0 0 0 / 0.66);
   --selection-bg: #7a4a22;
-  --selection-text: #fdf3e0;
-  --scrollbar: #4c5a40;
-  --shadow-soft: 0 12px 32px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.24);
-  --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.38), 0 3px 8px rgb(0 0 0 / 0.28);
-  --avatar-plate: #313d27;
-  --avatar-void: #232c1e;
-  --avatar-feature: #fdf3e0;
+  --selection-text: #faf3e7;
+  --scrollbar: #453a2e;
+  --shadow-soft: 0 12px 32px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 18px 44px rgb(0 0 0 / 0.46), 0 3px 8px rgb(0 0 0 / 0.34);
+  --avatar-plate: #211c17;
+  --avatar-void: #100e0c;
+  --avatar-feature: #faf3e7;
   color-scheme: dark;
 }
 
@@ -524,7 +532,16 @@ button:active { transform: translateY(1px); }
   pointer-events: none;
   user-select: none;
 }
-.avatar-fox-canvas { transition: opacity 240ms ease; }
+/*
+  No blank hero: static exact fox at opacity 1 from first paint;
+  canvas at opacity 0 until AletheiaAvatar's internal onReady fires
+  after the first warped frame is drawn, then both crossfade 240ms.
+  Inline opacity styles in the component carry the same values.
+*/
+.avatar-fox-exact .avatar-fox-img { opacity: 1; transition: opacity 240ms ease; }
+.avatar-fox-canvas { opacity: 0; transition: opacity 240ms ease; }
+[data-fox-ready="true"] .avatar-fox-img { opacity: 0; }
+[data-fox-ready="true"] .avatar-fox-canvas { opacity: 1; }
 .avatar-verdict-ring {
   position: absolute;
   left: 50%;
@@ -544,7 +561,7 @@ button:active { transform: translateY(1px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar-verdict-ring { animation: none; }
-  .avatar-fox-canvas { transition: none; }
+  .avatar-fox-canvas, .avatar-fox-exact .avatar-fox-img { transition: none; }
 }
 .avatar-ground-shadow {
   position: absolute;
@@ -606,16 +623,27 @@ body {
 }
 .instrument-frame::before, .instrument-frame::after { display: none; }
 .instrument-frame { border-radius: 22px; box-shadow: var(--shadow-soft); overflow: clip; }
-.micro-label {
-  font-family: var(--font-sans), sans-serif;
-  font-size: 11px; font-weight: 800; letter-spacing: 0.09em;
+/*
+  Metadata voice: IBM Plex Mono (--font-mono from layout), 10-11px,
+  uppercase, .12em tracking. .meta-mono is the utility for new code;
+  the existing metadata classes (.micro-label, .sec-code) share it via
+  this selector so page/AnswerView need no edits. Display/body type
+  stays Fraunces/Nunito.
+*/
+.meta-mono,
+.micro-label,
+.sec-code {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 .sec-code {
-  font-family: var(--font-sans), sans-serif;
-  font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+  font-weight: 600;
   background: var(--forest-subtle); color: var(--forest);
   border-radius: 999px; padding: 2px 8px; margin-right: 8px;
-  text-transform: none;
 }
 button, input, textarea, select { border-radius: 12px; }
 button { font-weight: 600; }
@@ -667,20 +695,38 @@ button { font-weight: 600; }
   background-repeat: repeat-x; background-size: 56px 14px;
 }
 
-/* Dock selection: translucent warm pill inset inside the dock on all
-   sides, sliding between items. No edge bar, no solid cream block. */
-.dock-selection {
+/*
+  Dock selection: translucent warm pill inset inside the dock on all
+  sides, sliding between items. No edge bar, no solid cream block.
+  Position is variable-driven: the parent measures the active dock
+  button (offsetTop / offsetHeight against the relative nav) and sets
+  --dock-pill-top / --dock-pill-height on the nav or the pill itself,
+  e.g. style={{ '--dock-pill-top': `${btn.offsetTop}px`,
+                '--dock-pill-height': `${btn.offsetHeight}px` }}.
+  Defaults match the current 7px / 54px geometry if unset. The parent
+  must NOT also set an inline transform/top/height on the pill.
+*/
+.dock-selection,
+.dock-pill {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  left: 14px;
+  height: var(--dock-pill-height, 54px);
+  transform: translateY(var(--dock-pill-top, 7px));
   border-radius: 16px;
   background: rgb(255 205 150 / 0.22);
   border: 1px solid rgb(255 214 165 / 0.45);
   box-shadow: inset 0 1px 0 rgb(255 246 233 / 0.3), 0 4px 14px rgb(0 0 0 / 0.16);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  transition: transform 440ms cubic-bezier(0.34, 1.45, 0.64, 1);
+  transition:
+    transform 440ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    height 320ms cubic-bezier(0.2, 0, 0, 1);
   will-change: transform;
   pointer-events: none;
 }
-.fox-dock nav button { color: #d9e8cf; border: none; border-radius: 16px; margin: 0 14px; width: calc(100% - 28px); transition: background 180ms ease, color 220ms ease, transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1); }
+.fox-dock nav button { color: #d9e8cf; border: none; border-radius: 16px; margin: 0 14px; width: calc(100% - 28px); transition: color 160ms ease, transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1); }
 .fox-dock nav button svg { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .fox-dock nav button:active { transform: scale(0.96); }
 .fox-dock nav button:hover { background: rgb(253 246 233 / 0.09); color: #fffaf1; }
@@ -688,28 +734,82 @@ button { font-weight: 600; }
 .fox-dock nav button[aria-current="page"] svg { transform: scale(1.14); }
 .fox-dock nav button[aria-current="page"]:hover { background: rgb(255 214 165 / 0.08); }
 @media (prefers-reduced-motion: reduce) {
-  .dock-selection, .fox-dock nav button, .fox-dock nav button svg { transition: none; }
+  .dock-selection, .dock-pill, .fox-dock nav button, .fox-dock nav button svg { transition: none; }
 }
 
 
 
-/* ---- Header: premium grouped controls, translucent selection ---- */
+/*
+  ---- Header: solid bar, no bleed ----
+  Opaque var(--bg) (no translucency, no backdrop blur, so scrolled
+  content never bleeds through), 1px var(--border) bottom, z-30.
+  Position stays the parent's (sticky top-0); this only paints/stacks.
+  Drawers/popovers sit above it at z-50 (.overlay-* below).
+  Parent layout helpers:
+    .header-actions    right-hand control cluster: wraps, may shrink
+    .header-new-thread New thread button: never shrinks, no wrap
+    .header-wrap       opt-in flex-wrap for the header row
+*/
 .header-bar {
-  background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  z-index: 30;
+  background: var(--bg);
+  background-color: var(--bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid var(--border);
+  box-shadow: none;
+  transition: none;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-left: auto;
+}
+.header-new-thread {
+  flex: none;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.header-wrap { flex-wrap: wrap; }
+@media (max-width: 899px) {
+  /* Below the parent's nowrap breakpoint the row wraps instead of
+     overflowing; controls keep their size, the model picker shrinks. */
+  .header-bar > div { flex-wrap: wrap; }
 }
 .header-btn {
   display: inline-flex; align-items: center; gap: 6px;
   height: 36px; padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: var(--surface);
   color: var(--text-soft);
   font-size: 13px; font-weight: 600; white-space: nowrap;
-  transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+  flex-shrink: 0;
+  /* No background transition: theme flips are instant, never a slow fade. */
+  transition: border-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
+/* Model selector: hard 190px cap, label truncates, chevron stays. */
+.model-picker-root { flex: 0 1 auto; min-width: 0; }
+.model-picker-btn {
+  max-width: 190px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.model-picker-btn > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Theme toggle icon: always fully visible against the solid bar. */
+.header-bar .theme-flip,
+.header-bar button svg { opacity: 1; }
+.header-bar .theme-flip { color: var(--text); display: inline-flex; }
 @media (min-width: 1024px) { .proof-header-btn { display: none; } }
 .header-btn:hover { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
 .header-btn:active { transform: scale(0.97); }
@@ -755,12 +855,12 @@ button { font-weight: 600; }
   border: 1px solid var(--border);
   background: transparent;
   font-size: 13px; font-weight: 600; color: var(--text-muted);
-  transition: background 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms ease;
+  transition: border-color 160ms ease, color 160ms ease, transform 160ms ease;
 }
 .filter-chip::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--border-strong);
-  transition: background 200ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .filter-chip:hover { color: var(--text); border-color: var(--border-strong); }
 .filter-chip:active { transform: scale(0.97); }
@@ -777,8 +877,32 @@ button { font-weight: 600; }
   .depth-thumb, .depth-btn, .filter-chip, .filter-chip::before, .header-btn { transition: none; }
 }
 
+/*
+  Overlays above the header (z-30) and dock: every drawer/popover
+  surface is z-50. Parent: put .overlay-drawer on drawer wrappers
+  (Memory, Keys), .overlay-popover on popovers (Threads, ModelPicker
+  already carries it), .overlay-scrim on their backdrop if separate.
+*/
+.overlay-drawer,
+.overlay-popover,
+.overlay-scrim,
+.drawer-panel,
+.popover-panel { z-index: 50; }
+
+/* Theme flips instantly: no slow background transitions on surfaces. */
+html,
+body,
+.header-bar,
+.fox-dock,
+.den-panel,
+.memory-panel { transition-property: none; }
+body { transition: none; }
+
 /* Memory drawer slide-in */
-.memory-panel { animation: memory-slide 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.memory-panel {
+  z-index: 50;
+  animation: memory-slide 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 @keyframes memory-slide { from { transform: translateX(32px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .memory-panel { animation: none; } }
 
@@ -797,3 +921,6 @@ button { font-weight: 600; }
   .den-fox { transform: scale(0.68); margin: -26px 0 -30px; }
   html, body { overflow-x: clip; }
 }
+
+/* Desktop dock already carries Proof; header duplicate only on phone/tablet. */
+@media (min-width: 1024px) { .proof-header-btn { display: none !important; } }

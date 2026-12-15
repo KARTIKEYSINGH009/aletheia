@@ -3,7 +3,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 
+/** Live fetching stage for the active turn, fed from real pipeline state
+    by the parent (turn.status / sources.length / claims.length). */
+export interface AskBoxFetchStatus {
+  stage: 'searching' | 'reading' | 'checking';
+  pageCount?: number;
+  claimCount?: number;
+}
+
 interface AskBoxProps {
+  /**
+   * When the parent wires this from the active turn, AskBox shows the
+   * monospace fetching steps with real counts. Without it, AskBox only
+   * shows an immediate "starting" line on submit; the detailed steps
+   * live in AnswerView's WaitingLedger / PipelineStatus.
+   */
+  fetchStatus?: AskBoxFetchStatus | null;
   variant: 'home' | 'followup';
   selectedModel: string;
   isStreaming: boolean;
@@ -47,8 +62,10 @@ export function AskBox({
   onToggleVoice,
   onListeningChange,
   onVoiceNote,
+  fetchStatus = null,
 }: AskBoxProps) {
   const [value, setValue] = useState('');
+  const [justSubmitted, setJustSubmitted] = useState(false);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState<boolean | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
@@ -58,6 +75,16 @@ export function AskBox({
     setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     return () => recognitionRef.current?.stop();
   }, []);
+
+  useEffect(() => {
+    if (!justSubmitted) return;
+    if (isStreaming) {
+      const t = setTimeout(() => setJustSubmitted(false), 600);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => setJustSubmitted(false), 4000);
+    return () => clearTimeout(t);
+  }, [justSubmitted, isStreaming]);
 
   const setListeningBoth = (next: boolean) => {
     setListening(next);
@@ -122,6 +149,7 @@ export function AskBox({
     const trimmed = value.trim();
     if (!trimmed || isStreaming || disabledReason) return;
     setValue('');
+    setJustSubmitted(true);
     onSubmit(trimmed);
   };
 
@@ -171,14 +199,14 @@ export function AskBox({
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {selectedModel === 'extractive:live' && (
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+            <span className="meta-mono inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
               <span className="h-[7px] w-[7px] bg-[var(--text-faint)]" />
               Extractive · no LLM key needed
             </span>
           )}
           {selectedModel !== 'extractive:live' && (
             <span
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium ${
+              className={`meta-mono inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium ${
                 keySource === 'yours'
                   ? 'text-[var(--accent)]'
                   : keySource === 'server'
@@ -256,7 +284,7 @@ export function AskBox({
             </button>
           )}
         </div>
-        <span className="micro-label hidden shrink-0 text-[var(--text-faint)] min-[560px]:inline">
+        <span className="meta-mono micro-label hidden shrink-0 text-[var(--text-faint)] min-[560px]:inline">
           {submitOnEnter ? 'Enter to run · Shift+Enter new line' : 'Button to run'}
         </span>
         <div className="flex shrink-0 items-center gap-2">
@@ -283,6 +311,63 @@ export function AskBox({
         </div>
       </div>
     </form>
+    {(fetchStatus || justSubmitted) && (
+      <div aria-live="polite" className="fetch-steps px-1 pt-2">
+        {fetchStatus ? (
+          <ol aria-label="Fetching progress" className="space-y-0.5">
+            {(
+              [
+                { id: 'searching', label: 'Searching live sources' },
+                {
+                  id: 'reading',
+                  label:
+                    fetchStatus.pageCount && fetchStatus.pageCount > 0
+                      ? `Reading ${fetchStatus.pageCount} ${fetchStatus.pageCount === 1 ? 'page' : 'pages'}`
+                      : 'Reading pages',
+                },
+                {
+                  id: 'checking',
+                  label:
+                    fetchStatus.claimCount && fetchStatus.claimCount > 0
+                      ? `Cross-checking ${fetchStatus.claimCount} ${fetchStatus.claimCount === 1 ? 'claim' : 'claims'}`
+                      : 'Cross-checking claims',
+                },
+              ] as const
+            ).map((step, idx, arr) => {
+              const activeIdx = arr.findIndex((x) => x.id === fetchStatus.stage);
+              const state = idx < activeIdx ? 'done' : idx === activeIdx ? 'active' : 'pending';
+              return (
+                <li
+                  key={step.id}
+                  aria-current={state === 'active' ? 'step' : undefined}
+                  className={`fetch-step fetch-step--${state} meta-mono font-mono text-[12px] tabular-nums ${
+                    state === 'active'
+                      ? 'font-medium text-[var(--text)]'
+                      : state === 'done'
+                        ? 'text-[var(--text-soft)]'
+                        : 'text-[var(--text-faint)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className={state === 'done' ? 'text-[var(--verified)]' : state === 'active' ? 'text-[var(--accent)]' : undefined}>
+                    {state === 'done' ? '[ok]' : state === 'active' ? '[..]' : '[  ]'}
+                  </span>{' '}
+                  {step.label}
+                  {state === 'active' && (
+                    <span aria-hidden="true" className="state-tick ml-2 inline-block h-[8px] w-[8px] bg-[var(--accent)]" />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="fetch-step fetch-step--active meta-mono font-mono text-[12px] font-medium text-[var(--text)]">
+            <span aria-hidden="true" className="text-[var(--accent)]">[..]</span>{' '}
+            Searching live sources
+            <span aria-hidden="true" className="state-tick ml-2 inline-block h-[8px] w-[8px] bg-[var(--accent)]" />
+          </p>
+        )}
+      </div>
+    )}
     {askBlocked && !isHome && (
       <p className="mt-2 px-1 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
         {disabledReason}{' '}
