@@ -116,44 +116,38 @@ export function agentLineForTurn(turn: Turn, memoryCount = 0): string {
     return 'Sources in. Checking numbers, dates and names against the exact passages now.';
   }
 
-  // Completed.
+  // Completed. One short line only: the answer, counts and evidence
+  // live in the output below, never repeated here.
   const counts = verdictCounts(turn);
-  const audit = paste ? null : parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {});
-  const memoryNote =
-    memoryCount > 0
-      ? ` I am carrying ${countPhrase(memoryCount, 'memory line')} from this conversation; delete any of them below and I drop it.`
-      : '';
-
+  void memoryCount;
   if (counts.premise) {
-    const direct = audit?.direct ? ` ${audit.direct}` : '';
-    return `Stop there. That question rests on a false premise, so I corrected it first.${direct} Proof is in the ledger below.${memoryNote}`;
+    return 'Stop there. That question rests on a false premise, so I corrected it first.';
   }
   if (paste) {
     if (counts.total === 0) {
-      return `I read it. Nothing in there was a checkable factual claim, so I marked it honestly instead of inventing a verdict.${memoryNote}`;
+      return 'I read it. Nothing in there was a checkable factual claim, so I marked it honestly instead of inventing a verdict.';
     }
     if (counts.notFound > 0) {
-      return `Done. ${countPhrase(counts.verified, 'claim')} verified, ${counts.weak} weak, ${counts.notFound} I cannot back from live sources. The strikes and brackets are on your text below. Want me to dig deeper on the unbacked ones?${memoryNote}`;
+      return 'Done. The claims I cannot back are marked on your text. Want me to dig deeper on those?';
     }
     if (counts.weak > 0) {
-      return `Done. ${countPhrase(counts.verified, 'claim')} verified, ${counts.weak} only weakly backed. I marked exactly where. Want a deep pass?${memoryNote}`;
+      return 'Done. A few claims are only weakly backed, and I marked exactly where.';
     }
-    return `Clean. All ${countPhrase(counts.verified, 'checkable claim')} verified against live sources. Receipts below.${memoryNote}`;
+    return 'Clean. Every checkable claim verified against live sources.';
   }
   if (turn.sources.length === 0 || turn.unsourcedWarning) {
-    return `I do not know, and I will not guess. Live sources did not settle that. What I searched is listed below, and a deep pass may do better.${memoryNote}`;
+    return 'I do not know, and I will not guess. Live sources did not settle that.';
   }
-  const direct = audit?.direct ? `${audit.direct} ` : '';
   if (counts.total > 0 && counts.notFound > 0) {
-    return `${direct}${countPhrase(counts.verified, 'step')} verified, ${counts.weak} weak, ${counts.notFound} I cannot back. I left the gaps visible. Want me to dig deeper?${memoryNote}`;
+    return 'Here is the answer, with the gaps left visible. Want me to dig deeper?';
   }
   if (counts.total > 0 && counts.weak > 0) {
-    return `${direct}${countPhrase(counts.verified, 'step')} verified, ${counts.weak} weakly backed. Marked honestly below. A deep pass could firm it up.${memoryNote}`;
+    return 'Here is the answer. The weakly backed steps are marked honestly.';
   }
   if (counts.total > 0) {
-    return `${direct}All ${countPhrase(counts.verified, 'step')} verified. Every claim traces to a passage below.${memoryNote}`;
+    return 'Here is the answer. Every step traces to a source passage.';
   }
-  return `${direct}Answer below, with the sources I fetched attached.${memoryNote}`;
+  return 'Here is the answer, with the sources I fetched attached.';
 }
 
 /** Short line for speech synthesis: her verdict, no ledger detail. */

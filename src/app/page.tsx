@@ -2181,7 +2181,7 @@ export default function HomePage() {
                     }
                   >
                     {/* Conversation first: you said, she answered. Proof below. */}
-                    <div className="mb-5 space-y-4">
+                    <div className={`mb-5 space-y-4 ${turn.kind === 'paste' ? '' : 'mx-auto max-w-[880px]'}`}>
                       <div className="flex justify-end">
                         <div className="chat-bubble max-w-[min(640px,92%)] border border-[var(--border-strong)] bg-[var(--accent-subtle)] px-4 py-3">
                           <p className="micro-label mb-1 text-[var(--accent)]">You</p>
@@ -2248,33 +2248,7 @@ export default function HomePage() {
                           )}
                         </div>
                       </div>
-                      <p className="micro-label flex items-center gap-3 pt-1 text-[var(--text-faint)]">
-                        <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
-                        Proof ledger
-                        <span aria-hidden="true" className="h-px flex-1 bg-[var(--border)]" />
-                      </p>
                     </div>
-                    {/* Query locks as the ledger header. */}
-                    <div className="instrument-frame mb-4 border border-[var(--border-strong)] bg-[var(--surface)]">
-                                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] px-4 py-2">
-                        <p className="micro-label text-[var(--accent)]">
-                          {turn.kind === 'paste' ? 'Paste and check' : 'Query'}{' '}
-                          {String(idx + 1).padStart(2, '0')}
-                        </p>
-                        <p className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)] uppercase">
-                          {turn.depth ?? 'checked'} depth
-                          {turn.filters?.officialOnly ? ' · official only' : ''}
-                          {turn.filters?.pastYear ? ' · past year' : ''}
-                          {turn.mode === 'extractive' && turn.kind !== 'paste' ? ' · extractive' : ''}
-                        </p>
-                      </div>
-                      <h1 className="display-type px-4 py-3 text-[20px] leading-[1.22] font-semibold min-[560px]:text-[24px]">
-                        {turn.kind === 'paste'
-                          ? 'Pasted document, checked claim by claim'
-                          : turn.query}
-                      </h1>
-                    </div>
-
                     <PipelineStatus
                       turn={turn}
                       onOpenKeySettings={() => setSettingsOpen(true)}
@@ -2306,11 +2280,7 @@ export default function HomePage() {
           {/* Bottom stack: memory token bar, mode switch, ask box.
               On phones it sits above the All / Unverified thumb bar. */}
           <div
-            className={`sticky z-20 border-t border-[var(--border-strong)] bg-[var(--bg-canvas)] ${
-              activeThread.turns[activeThread.turns.length - 1]?.status === 'completed'
-                ? 'bottom-11 md:bottom-0'
-                : 'bottom-0'
-            }`}
+            className="sticky bottom-0 z-20 border-t border-[var(--border-strong)] bg-[var(--bg-canvas)]"
           >
             <div className="mx-auto w-full max-w-[1360px] border-x border-[var(--border)]">
               <MemoryBar
