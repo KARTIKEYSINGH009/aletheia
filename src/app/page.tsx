@@ -1801,7 +1801,7 @@ export default function HomePage() {
       />
 
       {mainView === 'proof' ? (
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-8 md:px-6">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-16 pb-8 md:px-6 lg:pt-5">
           <section aria-label="How Aletheia proves it" className="proof-section -mx-4 px-4 py-6 md:-mx-6 md:px-6 md:py-8">
           <div className="mb-10 flex items-center gap-4" aria-hidden="true">
             <span className="micro-label shrink-0 text-[var(--text-faint)]">The proof</span>
@@ -2048,7 +2048,7 @@ export default function HomePage() {
           </section>
         </main>
       ) : !activeThread ? (
-        <main className="mx-auto w-full max-w-[800px] flex-1 px-4 pt-10 pb-10 md:px-6 md:pt-16">
+        <main className="mx-auto w-full max-w-[800px] flex-1 px-4 pt-20 pb-10 md:px-6 lg:pt-16">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
           {/* Ask section only. Proof is a separate sidebar section. */}
           <section aria-label="Talk to Aletheia" className="boot" style={{ ['--d' as string]: '0ms' }}>
