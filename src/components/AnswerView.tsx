@@ -494,7 +494,7 @@ function PrecisionPill({ report }: { report: AtomicClaimReport }) {
   const Icon = report.verdict === 'SUPPORTED' ? Check : report.verdict === 'REFUTED' ? X : report.verdict === 'UNVERIFIABLE' ? Minus : AlertTriangle;
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap"
+      className="inline-flex shrink-0 items-center gap-1.5 justify-self-start rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap sm:justify-self-end"
       style={{ color: ink, backgroundColor: `color-mix(in srgb, ${ink} 12%, transparent)` }}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -603,35 +603,45 @@ function PrecisionReceipt({
       ? 'Deterministic exact-quote entailment'
       : 'Deterministic lexical proxy, capped below Supported';
   return (
-    <div className="mt-3 space-y-3 border-l-2 border-[var(--border-strong)] pl-4">
-      <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
+    <div className="mt-4 space-y-4 border-t border-[var(--border)] pt-4">
+      <p className="max-w-[72ch] text-[13.5px] leading-relaxed text-[var(--text-muted)]">
         {veto?.detail ?? report.resolution_action ?? 'Deterministic gates passed. The model score did not decide alone.'}
       </p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[11.5px] text-[var(--text-muted)] sm:grid-cols-4">
-        <div><dt className="uppercase tracking-wide">Primary roots</dt><dd className="text-[var(--text)]">{report.independent_primary_count}</dd></div>
-        <div><dt className="uppercase tracking-wide">Independent roots</dt><dd className="text-[var(--text)]">{report.independent_evidence_count}</dd></div>
-        <div><dt className="uppercase tracking-wide">Support est.</dt><dd className="text-[var(--text)]">{report.nli_scores.calibrated_support_prob.toFixed(2)} / 0.85</dd></div>
-        <div><dt className="uppercase tracking-wide">Contradict est.</dt><dd className="text-[var(--text)]">{report.nli_scores.calibrated_contradict_prob.toFixed(2)} / 0.80</dd></div>
+      <dl className="grid grid-cols-2 gap-2.5 md:grid-cols-4" aria-label="Precision metrics">
+        {[
+          ['Primary roots', String(report.independent_primary_count)],
+          ['Independent roots', String(report.independent_evidence_count)],
+          ['Support estimate', `${report.nli_scores.calibrated_support_prob.toFixed(2)} / 0.85`],
+          ['Contradict estimate', `${report.nli_scores.calibrated_contradict_prob.toFixed(2)} / 0.80`],
+        ].map(([label, value]) => (
+          <div key={label} className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-3">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">{label}</dt>
+            <dd className="mt-1 font-mono text-[15px] font-semibold tabular-nums text-[var(--text)]">{value}</dd>
+          </div>
+        ))}
       </dl>
       <p className="text-[12px] text-[var(--text-faint)]">
         {entailmentLabel}: {report.nli_scores.model_id}
         {report.abstention_reason ? ` · Abstention: ${report.abstention_reason.replace(/_/g, ' ')}` : ''}
       </p>
 
-      <ul aria-label="Deterministic gates" className="space-y-1.5">
-        {report.gate_results.map((gate) => (
-          <li key={gate.gate_id} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] leading-relaxed">
-            <span
-              className="font-mono text-[11px] font-semibold"
-              style={{ color: gate.status === 'PASS' ? 'var(--verified)' : gate.status === 'VETO' ? 'var(--danger)' : 'var(--warning)' }}
-            >
-              {gate.status}
-            </span>
-            <span className="font-medium text-[var(--text)]">{gate.gate_id.replace(/_/g, ' ')}</span>
-            <span className="text-[var(--text-muted)]">{gate.code.replace(/_/g, ' ')}</span>
-          </li>
-        ))}
-      </ul>
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Deterministic gates</p>
+        <ul aria-label="Deterministic gates" className="divide-y divide-[var(--border)]">
+          {report.gate_results.map((gate) => (
+            <li key={gate.gate_id} className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 py-2.5 text-[13px] leading-relaxed sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)]">
+              <span
+                className="font-mono text-[11px] font-bold tracking-wide"
+                style={{ color: gate.status === 'PASS' ? 'var(--verified)' : gate.status === 'VETO' ? 'var(--danger)' : 'var(--warning)' }}
+              >
+                {gate.status}
+              </span>
+              <span className="min-w-0 font-medium text-[var(--text)]">{gate.gate_id.replace(/_/g, ' ')}</span>
+              <span className="col-start-2 min-w-0 text-[var(--text-muted)] sm:col-start-auto">{gate.code.replace(/_/g, ' ')}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {report.anchors.length > 0 && (
         <div className="space-y-2">
@@ -654,7 +664,7 @@ function PrecisionReceipt({
                 <div
                   role="dialog"
                   aria-label="Exact quote receipt"
-                  className="mt-2 max-w-[68ch] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]"
+                  className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4"
                 >
                   <blockquote
                     className="border-l-2 pl-3 text-[14px] leading-[1.7] text-[var(--text-soft)]"
@@ -785,15 +795,15 @@ function PrecisionClaimRow({
     <li
       id={row.key}
       data-ledger-row="true"
-      className={`scroll-mt-28 px-1 py-4 ${highlighted ? 'rounded-xl bg-[var(--accent-subtle)] px-3' : ''}`}
+      className={`w-full scroll-mt-28 rounded-2xl border bg-[var(--surface)] p-4 sm:p-5 ${highlighted ? 'border-[var(--accent-border)] ring-2 ring-[var(--accent-subtle)]' : 'border-[var(--border)]'}`}
     >
       <div className="flex items-start gap-3 sm:gap-4">
-        <span aria-hidden="true" className="mt-0.5 w-6 shrink-0 text-[13px] font-medium text-[var(--text-faint)] tabular-nums">
+        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[12.5px] font-semibold text-[var(--text-muted)] tabular-nums">
           {row.indexLabel.replace(/^0/, '')}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <p className="min-w-0 max-w-[68ch] flex-1 text-[15.5px] leading-[1.65] text-[var(--text)]">
+          <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-x-5">
+            <p className="min-w-0 max-w-[72ch] text-[16px] font-medium leading-[1.6] text-[var(--text)]">
               <PrecisionDiffText text={row.claimText} report={report} />
             </p>
             <PrecisionPill report={report} />
@@ -803,18 +813,18 @@ function PrecisionClaimRow({
             aria-expanded={open}
             aria-controls={evidenceId}
             onClick={() => setOpen((v) => !v)}
-            className="mt-2 inline-flex min-h-[36px] items-center gap-1 text-[13px] font-semibold text-[var(--accent)] underline-offset-2 hover:underline"
+            className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             {open ? 'Hide precision receipt' : 'Precision receipt'}
             <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
-          {open && (
-            <div id={evidenceId}>
-              <PrecisionReceipt report={report} swapped={swapped} onSwap={onSwap} />
-            </div>
-          )}
         </div>
       </div>
+      {open && (
+        <div id={evidenceId}>
+          <PrecisionReceipt report={report} swapped={swapped} onSwap={onSwap} />
+        </div>
+      )}
     </li>
   );
 }
@@ -952,10 +962,17 @@ function DiffDocument({
   return (
     <section
       aria-label="Your document with check marks"
-      className="min-w-0"
+      className="w-full min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
     >
-      <SectionHeading title="Your document" />
-      <div className="mt-3 text-[16px] leading-[1.85] whitespace-pre-wrap">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+        <SectionHeading title="Your document" />
+        <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[var(--text-muted)]" aria-label="Document mark legend">
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--verified)' }} />Supported</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--warning)' }} />Partial</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--danger)' }} />Unsupported</span>
+        </p>
+      </div>
+      <div className="mt-3 max-w-[78ch] text-[16px] leading-[1.8] whitespace-pre-wrap">
         {segments.map((segment, idx) =>
           segment.row ? (
             <React.Fragment key={`${segment.row.key}-${idx}`}>
@@ -976,21 +993,6 @@ function DiffDocument({
           )
         )}
       </div>
-      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--border)] pt-3 text-[12.5px] text-[var(--text-muted)]">
-        <span>
-          <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--verified)' }} />
-          supported
-        </span>
-        <span>
-          <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--warning)' }} />
-          partial / amber scope slip
-        </span>
-        <span>
-          <span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ backgroundColor: 'var(--accent)' }} />
-          red strike = unsupported words
-        </span>
-        <span>Tap a marked phrase for its precision receipt.</span>
-      </p>
     </section>
   );
 }
@@ -1358,8 +1360,8 @@ export function AnswerView({
               shorter passage to check the rest.
             </p>
           )}
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <div className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          <div className="grid w-full min-w-0 gap-5">
+            <div className="min-w-0">
               <DiffDocument
                 original={turn.query}
                 rows={pasteRows}
@@ -1373,7 +1375,7 @@ export function AnswerView({
               <div>
                 <SectionHeading title={turn.precisionReport ? 'Precision audit' : 'Checked claims'} action={filterControl} />
               </div>
-              <ol className="mt-2 divide-y divide-[var(--border)]">
+              <ol className="mt-3 space-y-3">
                 {(visibleRows as PasteRow[]).map((row) => row.precision ? (
                   <PrecisionClaimRow
                     key={row.key}
