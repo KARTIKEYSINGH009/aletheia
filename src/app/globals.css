@@ -611,25 +611,21 @@ button { font-weight: 600; }
 }
 /* Proof section: its own sidebar view, never inside Ask. */
 .proof-section {
-  background: color-mix(in srgb, var(--forest-subtle) 55%, var(--bg-canvas));
-  border-top: 1px solid var(--border-strong);
-  border-bottom: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
 }
-.speech-bubble {
+/* Speech bubbles: one clean curve on all four corners, no tail notch. */
+.speech-bubble,
+.chat-bubble {
   position: relative;
-  width: fit-content;
-  max-width: 560px;
-  border-radius: 20px;
+  border-radius: 24px;
+  overflow: clip;
+  background-clip: padding-box;
   box-shadow: var(--shadow-soft);
 }
-.speech-bubble::before {
-  content: ""; position: absolute; left: -9px; top: 34px;
-  width: 18px; height: 18px; transform: rotate(45deg);
-  background: inherit; border-left: 1px solid var(--border-strong);
-  border-bottom: 1px solid var(--border-strong);
-  border-bottom-left-radius: 4px;
+.speech-bubble {
+  width: fit-content;
+  max-width: 560px;
 }
-@media (max-width: 767px) { .speech-bubble::before { display: none; } }
 .fox-dock { background: var(--surface); color: var(--text); border-right: 1px solid var(--border); }
 :root[data-theme="dark"] .fox-dock { background: var(--surface); }
 .fox-dock .micro-label, .fox-dock p { color: var(--text-muted) !important; }
@@ -825,6 +821,8 @@ button { font-weight: 600; }
 .overlay-scrim,
 .drawer-panel,
 .popover-panel { z-index: 50; }
+.overlay-popover { border-radius: 18px; overflow: clip; }
+.spot-panel { border-radius: 20px; overflow: clip; }
 
 /* Theme flips instantly: no slow background transitions on surfaces. */
 html,
@@ -865,56 +863,188 @@ body { transition: none; }
 html, body, .blueprint-field { background-image: none !important; }
 .speech-bubble { width: fit-content; max-width: 560px; }
 
-/* Sidebar v22: harmonised surface, smooth open/close, mobile drawer */
+/* Sidebar v23: premium collapsible motion.
+   One clock for width, height and pill; labels/controls fade on
+   transform/opacity only. Icon geometry is identical in both states
+   (12px margin + 16px padding + 20px icon = centre at 38px, the
+   centre of the 76px rail), so icons never jump. Nothing uses
+   display:none during the transition, which was the pop. */
 .sidebar-shell {
+  --sidebar-motion: 430ms;
+  --sidebar-ease: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed; inset: 0 auto 0 0; z-index: 50;
   display: flex; width: min(280px, 86vw); height: 100dvh; flex-direction: column; flex-shrink: 0;
   transform: translateX(-105%);
-  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--sidebar-motion) var(--sidebar-ease), width var(--sidebar-motion) var(--sidebar-ease);
   box-shadow: var(--shadow-lift);
+  will-change: transform;
 }
 .sidebar-shell.sidebar-mobile-open { transform: translateX(0); }
+.sidebar-shell.sidebar-no-motion, .sidebar-shell.sidebar-no-motion *,
+.sidebar-shell.sidebar-no-motion *::before, .sidebar-shell.sidebar-no-motion *::after {
+  transition: none !important;
+}
+.sidebar-scroll { scrollbar-width: none; }
+.sidebar-scroll::-webkit-scrollbar { display: none; }
+.sidebar-scrim {
+  opacity: 0; pointer-events: none;
+  transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sidebar-scrim.sidebar-scrim-open { opacity: 1; pointer-events: auto; }
+.sidebar-toggle-icon {
+  display: inline-flex;
+  transition: transform var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sidebar-toggle-icon.sidebar-toggle-collapsed { transform: rotate(180deg); }
+
+/* Wordmark: A stays fixed (centre of the 76px rail); letheia letters
+   reveal left to right on expand, disappear right to left on collapse,
+   on the same 430ms clock as the sidebar width. */
+.sidebar-wordmark {
+  color: var(--text); overflow: hidden; max-width: 150px;
+  transition: max-width var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
 @media (min-width: 1024px) {
-  .sidebar-shell { position: sticky; top: 0; z-index: 40; transform: none; box-shadow: none; }
+  .sidebar-collapsed .sidebar-wordmark { max-width: 24px; }
+}
+.sidebar-wordmark-a { color: var(--accent); }
+.sidebar-wordmark-letters { display: inline-flex; }
+.sidebar-wordmark-letter {
+  display: inline-block;
+  opacity: 1; transform: translateX(0); filter: blur(0);
+  transition:
+    opacity 260ms ease calc(70ms + var(--letter-i) * 42ms),
+    transform 380ms cubic-bezier(0.32, 0.72, 0, 1) calc(55ms + var(--letter-i) * 42ms),
+    filter 260ms ease calc(70ms + var(--letter-i) * 42ms);
+}
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-wordmark-letter {
+    opacity: 0; transform: translateX(-6px); filter: blur(4px);
+    transition:
+      opacity 170ms ease calc((6 - var(--letter-i)) * 34ms),
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1) calc((6 - var(--letter-i)) * 34ms),
+      filter 170ms ease calc((6 - var(--letter-i)) * 34ms);
+  }
+}
+@media (min-width: 1024px) {
+  .sidebar-shell { position: sticky; top: 0; z-index: 40; transform: none; box-shadow: none; will-change: width; }
   .sidebar-shell.sidebar-expanded { width: 248px; }
   .sidebar-shell.sidebar-collapsed { width: 76px; }
 }
-.sidebar-expanded-only { transition: opacity 220ms ease, transform 320ms cubic-bezier(0.22,1,0.36,1); }
-@media (min-width: 1024px) {
-  .sidebar-collapsed .sidebar-expanded-only { display: none !important; }
+
+/* Expanded-only text: fade + slide, width collapses after the fade
+   starts. Direction-aware delays: on collapse text leaves first,
+   on expand it arrives once there is room for it. */
+span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
+  white-space: nowrap; overflow: hidden;
 }
-.sidebar-nav-item, .sidebar-action {
-  display: flex; align-items: center; gap: 10px; min-height: 48px;
-  margin: 0 12px; width: calc(100% - 24px); padding: 6px 12px;
-  border-radius: 14px; color: var(--text-muted); font-size: 14px; font-weight: 600;
-  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease, padding 320ms ease;
-}
-.sidebar-action:hover { background: var(--surface-subtle); color: var(--text); }
-.sidebar-action:active, .sidebar-nav-item:active { transform: scale(0.98); }
-.sidebar-nav-label { font-size: 14px; font-weight: 600; }
 @media (min-width: 1024px) {
-  .sidebar-collapsed .sidebar-nav-item, .sidebar-collapsed .sidebar-action {
-    flex-direction: column; gap: 2px; justify-content: center; padding: 6px 2px; margin: 0 8px; width: calc(100% - 16px);
+  span.sidebar-expanded-only, p.sidebar-expanded-only, .sidebar-nav-label {
+    opacity: 1; transform: translateX(0); max-width: 180px; visibility: visible;
+    transition:
+      opacity 240ms ease calc(95ms + var(--sidebar-stagger, 0ms)),
+      transform 360ms cubic-bezier(0.32, 0.72, 0, 1) calc(70ms + var(--sidebar-stagger, 0ms)),
+      max-width 380ms cubic-bezier(0.32, 0.72, 0, 1) 30ms,
+      visibility 0s linear 0s;
   }
-  .sidebar-collapsed .sidebar-nav-label { font-size: 10.5px; }
-  .sidebar-collapsed .dock-selection { right: 8px; left: 8px; }
+  .sidebar-collapsed span.sidebar-expanded-only,
+  .sidebar-collapsed p.sidebar-expanded-only,
+  .sidebar-collapsed .sidebar-nav-label {
+    opacity: 0; transform: translateX(-8px); max-width: 0; visibility: hidden;
+    transition:
+      opacity 125ms ease calc(var(--sidebar-stagger, 0ms) * 0.25),
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--sidebar-stagger, 0ms) * 0.25),
+      max-width 340ms cubic-bezier(0.32, 0.72, 0, 1) 75ms,
+      visibility 0s linear 240ms;
+  }
+  svg.sidebar-expanded-only {
+    opacity: 1; max-width: 20px; visibility: visible;
+    transition: opacity 220ms ease 180ms, max-width 380ms cubic-bezier(0.32,0.72,0,1) 60ms, transform 260ms ease, visibility 0s linear 0s;
+  }
+  .sidebar-collapsed svg.sidebar-expanded-only {
+    opacity: 0; max-width: 0; visibility: hidden;
+    transition: opacity 140ms ease, max-width 380ms cubic-bezier(0.32,0.72,0,1) 40ms, transform 260ms ease, visibility 0s linear 220ms;
+  }
 }
-.sidebar-controls, .sidebar-library { padding: 4px 16px 0; }
-.sidebar-library { display: flex; flex-direction: column; gap: 4px; }
-.sidebar-library .sidebar-action { margin: 0; width: 100%; }
+
+/* Search/Model controls: fixed 216px inner width so nothing squeezes
+   or rewraps mid-flight; wrapper clips and height-collapses on the
+   same clock as the sidebar width. Children stagger in. */
+.sidebar-controls {
+  padding: 4px 16px 0; overflow: visible;
+  max-height: 300px; opacity: 1; visibility: visible;
+  transition:
+    max-height var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 260ms ease 125ms,
+    visibility 0s linear 0s;
+}
+.sidebar-controls-inner { width: 216px; }
+.sidebar-controls-inner > * {
+  opacity: 1; transform: translateX(0);
+  transition: opacity 240ms ease, transform 360ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sidebar-expanded .sidebar-controls-inner > *:nth-child(1) { transition-delay: 125ms, 105ms; }
+.sidebar-expanded .sidebar-controls-inner > *:nth-child(2) { transition-delay: 160ms, 140ms; }
+.sidebar-expanded .sidebar-controls-inner > *:nth-child(3) { transition-delay: 200ms, 180ms; }
+.sidebar-expanded .sidebar-controls-inner > *:nth-child(4) { transition-delay: 235ms, 215ms; }
 @media (min-width: 1024px) {
-  .sidebar-collapsed .sidebar-library { padding: 4px 0 0; align-items: center; }
-  .sidebar-collapsed .sidebar-library .sidebar-action { width: calc(100% - 16px); }
+  .sidebar-collapsed .sidebar-controls {
+    max-height: 0; opacity: 0; visibility: hidden; overflow: hidden; pointer-events: none;
+    transition:
+      max-height var(--sidebar-motion, 430ms) cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 150ms ease 0ms,
+      visibility 0s linear 260ms;
+  }
+  .sidebar-collapsed .sidebar-controls-inner > * {
+    opacity: 0; transform: translateX(-10px);
+    transition-delay: 0ms, 0ms;
+  }
 }
-.sidebar-group-label { margin: 18px 0 8px; color: var(--text-faint); }
+
+.fox-dock .sidebar-nav-item, .fox-dock .sidebar-action {
+  display: flex; align-items: center; gap: 10px; height: 54px; min-height: 54px;
+  margin: 0 12px; width: calc(100% - 24px); padding: 6px 12px 6px 16px;
+  border-radius: 14px; color: var(--text-muted); font-size: 14px; font-weight: 600;
+  overflow: hidden;
+  transition: background-color 160ms ease, color 160ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sidebar-action:hover, .sidebar-nav-item:hover { background: var(--surface-subtle); color: var(--text); transform: translateX(1px); }
+.sidebar-action:active, .sidebar-nav-item:active { transform: scale(0.98); }
+.sidebar-nav-item svg, .sidebar-action > svg { flex-shrink: 0; }
+.sidebar-nav-label { font-size: 14px; font-weight: 600; }
+.sidebar-controls, .sidebar-library { padding-left: 16px; padding-right: 16px; }
+.sidebar-library { display: flex; flex-direction: column; gap: 4px; padding: 4px 12px 0; }
+.sidebar-library .sidebar-action { margin: 0; width: 100%; }
+.sidebar-group-label {
+  margin: 18px 0 8px; color: var(--text-faint); max-height: 24px;
+  transition: max-height 380ms cubic-bezier(0.32, 0.72, 0, 1), margin 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (min-width: 1024px) {
+  .sidebar-collapsed .sidebar-library .sidebar-group-label { max-height: 0; margin-top: 10px; margin-bottom: 0; }
+}
 .sidebar-popover { position: absolute; left: calc(100% + 10px); top: 0; z-index: 50; box-shadow: var(--shadow-lift); }
 @media (max-width: 1023px) { .sidebar-popover { left: 0; top: calc(100% + 6px); } }
 .depth-track { display: flex; }
 .depth-btn { flex: 1; padding: 0 6px; }
 .model-picker-root { width: 100%; }
 .model-picker-btn { max-width: none; }
+
+/* Selection pill: same insets in both states, rides the width
+   transition, vertical slide on the same clock, no overshoot. */
+.fox-dock .dock-selection {
+  left: 12px; right: 12px;
+  transition:
+    transform 430ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 430ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease;
+}
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-shell, .sidebar-expanded-only, .sidebar-nav-item, .sidebar-action { transition: none !important; }
+  .sidebar-shell, .sidebar-scrim, .sidebar-toggle-icon,
+  .sidebar-expanded-only, .sidebar-nav-label, .sidebar-controls,
+  .sidebar-controls-inner > *, .sidebar-nav-item, .sidebar-action,
+  .sidebar-group-label, .fox-dock .dock-selection, .sidebar-wordmark-letter {
+    transition: none !important; transition-delay: 0s !important;
+  }
 }
 
 @media (min-width: 1024px) { .sidebar-close-btn { display: none !important; } }

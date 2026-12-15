@@ -199,7 +199,7 @@ export function AskBox({
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {selectedModel === 'extractive:live' && (
-            <span className="meta-mono inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+            <span className="meta-mono inline-flex max-w-full items-center gap-1.5 overflow-hidden text-[11.5px] font-medium text-ellipsis whitespace-nowrap text-[var(--text-muted)]">
               <span className="h-[7px] w-[7px] bg-[var(--text-faint)]" />
               Extractive · no LLM key needed
             </span>
@@ -284,7 +284,7 @@ export function AskBox({
             </button>
           )}
         </div>
-        <span className="meta-mono micro-label hidden shrink-0 text-[var(--text-faint)] min-[560px]:inline">
+        <span className="meta-mono micro-label hidden shrink-0 text-[var(--text-faint)] min-[1440px]:inline">
           {submitOnEnter ? 'Enter to run · Shift+Enter new line' : 'Button to run'}
         </span>
         <div className="flex shrink-0 items-center gap-2">
