@@ -1581,3 +1581,17 @@ button { font-weight: 550; }
 @media (prefers-reduced-motion: reduce) {
   .right-panel, .right-panel-scrim, .panel-row { transition: none !important; }
 }
+
+/*
+  Composer dock: pinned to the bottom of the thread column. Nothing
+  renders below it (the old GitHub / builder footer moved to About
+  Us), so scrolling to the end of a thread never pushes it up.
+*/
+.composer-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  flex: none;
+  background: var(--bg-canvas);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

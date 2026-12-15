@@ -185,7 +185,9 @@ export interface Turn {
   sources: SourceItem[];
   answer: string;
   followups: string[];
-  mode: 'llm' | 'extractive';
+  mode: 'llm' | 'extractive' | 'chat';
+  /** Intent routing: chat and ambiguous never search or prove. */
+  intent?: 'chat' | 'research' | 'ambiguous';
   modelUsed?: string;
   unsourcedWarning?: boolean;
   errorMessage?: string;

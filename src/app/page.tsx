@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, Search, ShieldCheck, SlidersHorizontal, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, Brain, Info, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, Search, ShieldCheck, SlidersHorizontal, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { AskBox } from '@/components/AskBox';
-import { Footer } from '@/components/Footer';
+import { AboutUs } from '@/components/Footer';
 import { ModelPicker, type ProviderKeyStatus } from '@/components/ModelPicker';
 import { PipelineStatus } from '@/components/PipelineStatus';
 import { parseAuditAnswer } from '@/lib/audit';
@@ -19,6 +19,8 @@ import {
   verdictCounts,
 } from '@/lib/agent';
 import { checkClaim } from '@/lib/check';
+import { classifyIntent } from '@/lib/intent';
+import { pickVoice, rankFemaleVoices, speechChunks, VOICE_PITCH, VOICE_PREVIEW_LINE, VOICE_RATE } from '@/lib/voice';
 import { runEval } from '@/lib/evalClaims';
 import type {
   AskMode,
@@ -680,7 +682,7 @@ export default function HomePage() {
   const setSettingsOpen = (open: boolean) => setActiveOverlay(open ? 'keys' : null);
   const [inputMode, setInputMode] = useState<TurnKind>('ask');
   /* Main sections: Ask is the den only; Proof is its own sidebar view. */
-  const [mainView, setMainView] = useState<'ask' | 'proof'>('ask');
+  const [mainView, setMainView] = useState<'ask' | 'proof' | 'about'>('ask');
   const [depth, setDepth] = useState<Depth>('checked');
   const [filters, setFilters] = useState<SearchFilters>({
     officialOnly: false,
@@ -695,6 +697,31 @@ export default function HomePage() {
   const [showAvatarSheet, setShowAvatarSheet] = useState<boolean>(false);
   /* v4 agent presence: voice in/out, her spoken line, time-aware greeting. */
   const [voiceOn, setVoiceOn] = useState<boolean>(false);
+  /* Her spoken voice: best cute female voice this browser offers,
+     picked by score, user choice saved. Empty list means the
+     browser has no female voice and she falls back honestly. */
+  const [femaleVoices, setFemaleVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [savedVoiceName, setSavedVoiceName] = useState<string | null>(null);
+  const [voicesKnown, setVoicesKnown] = useState(false);
+  useEffect(() => {
+    try { setSavedVoiceName(localStorage.getItem('aletheia.voice-name.v1')); } catch { /* ignore */ }
+    if (!('speechSynthesis' in window)) { setVoicesKnown(true); return; }
+    const load = () => {
+      const all = window.speechSynthesis.getVoices();
+      if (all.length > 0) {
+        setFemaleVoices(rankFemaleVoices(all));
+        setVoicesKnown(true);
+      }
+    };
+    load();
+    window.speechSynthesis.addEventListener('voiceschanged', load);
+    const timer = window.setTimeout(() => setVoicesKnown(true), 1500);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', load);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const chosenVoice = pickVoice(femaleVoices, savedVoiceName);
   const [listening, setListening] = useState<boolean>(false);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [agentNotice, setAgentNotice] = useState<string | null>(null);
@@ -972,18 +999,20 @@ export default function HomePage() {
 
       const now = Date.now();
       const newTurnId = createId();
+      const turnIntent = classifyIntent(query, kind).intent;
       const newTurn: Turn = {
         id: newTurnId,
         query,
         kind,
         depth: turnDepth,
         filters: turnFilters,
-        status: 'rewriting',
+        status: turnIntent === 'research' ? 'rewriting' : 'streaming',
+        intent: turnIntent,
         rewrittenQueries: [],
         sources: [],
         answer: '',
         followups: [],
-        mode: mode === 'extractive' ? 'extractive' : 'llm',
+        mode: turnIntent !== 'research' ? 'chat' : mode === 'extractive' ? 'extractive' : 'llm',
         feedback: null,
         createdAt: now,
       };
@@ -1126,7 +1155,10 @@ export default function HomePage() {
             return;
           }
 
-          if (eventName === 'pipeline') {
+          if (eventName === 'intent') {
+            const intent = payload.intent === 'chat' || payload.intent === 'ambiguous' ? payload.intent : 'research';
+            updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, intent, mode: intent === 'research' ? t.mode : 'chat', sources: intent === 'research' ? t.sources : [], sourcesUsed: intent === 'research' ? t.sourcesUsed : 0, followups: [] }));
+          } else if (eventName === 'pipeline') {
             const pipeline = payload as unknown as Turn['pipeline'];
             updateTurn(targetThreadId!, newTurnId, (t) => ({ ...t, pipeline, sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed }));
           } else if (eventName === 'query_rewrite') {
@@ -1196,7 +1228,8 @@ export default function HomePage() {
             }));
           } else if (eventName === 'done') {
             const finalMode =
-              payload.mode === 'extractive' ? 'extractive' : 'llm';
+              payload.mode === 'chat' ? 'chat' : payload.mode === 'extractive' ? 'extractive' : 'llm';
+            const finalIntent = payload.intent === 'chat' || payload.intent === 'ambiguous' || payload.intent === 'research' ? payload.intent : undefined;
             const modelUsed =
               typeof payload.model === 'string' ? payload.model : undefined;
             const unsourcedWarning = Boolean(payload.unsourcedWarning);
@@ -1204,6 +1237,7 @@ export default function HomePage() {
               ...t,
               status: 'completed',
               mode: finalMode,
+              ...(finalIntent ? { intent: finalIntent } : {}),
               modelUsed,
               unsourcedWarning,
               sourcesUsed: typeof payload.sourcesUsed === 'number' ? payload.sourcesUsed : t.sourcesUsed ?? t.sources.length,
@@ -1358,23 +1392,49 @@ export default function HomePage() {
     setFilters(next);
     setAgentNotice(filterConfirmation(next.officialOnly, next.pastYear));
   };
-  const speakLine = useCallback((text: string) => {
+  const speakLine = useCallback((text: string, voiceOverride?: SpeechSynthesisVoice | null) => {
     try {
       if (!('speechSynthesis' in window)) {
         setAgentNotice('Spoken replies are not available in this browser. I will keep answering in text.');
         return;
       }
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 1.02;
-      utter.onstart = () => setSpeaking(true);
-      utter.onend = () => setSpeaking(false);
-      utter.onerror = () => setSpeaking(false);
-      window.speechSynthesis.speak(utter);
+      /* Fresh list at speak time: voices often arrive late, and the
+         saved choice must win even if state has not caught up. */
+      const saved = (() => { try { return localStorage.getItem('aletheia.voice-name.v1'); } catch { return null; } })();
+      const voice = voiceOverride !== undefined
+        ? voiceOverride
+        : pickVoice(window.speechSynthesis.getVoices(), saved);
+      const chunks = speechChunks(text);
+      chunks.forEach((chunk, index) => {
+        const utter = new SpeechSynthesisUtterance(chunk);
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        }
+        utter.pitch = VOICE_PITCH;
+        utter.rate = VOICE_RATE;
+        if (index === 0) utter.onstart = () => setSpeaking(true);
+        if (index === chunks.length - 1) {
+          utter.onend = () => setSpeaking(false);
+          utter.onerror = () => setSpeaking(false);
+        }
+        window.speechSynthesis.speak(utter);
+      });
     } catch {
       setSpeaking(false);
     }
   }, []);
+  const chooseVoice = (name: string) => {
+    const next = name === '' ? null : name;
+    setSavedVoiceName(next);
+    try {
+      if (next) localStorage.setItem('aletheia.voice-name.v1', next);
+      else localStorage.removeItem('aletheia.voice-name.v1');
+    } catch { /* ignore */ }
+    const voice = pickVoice(femaleVoices, next);
+    speakLine(VOICE_PREVIEW_LINE, voice);
+  };
   const toggleVoice = () => {
     setVoiceOn((prev) => {
       const next = !prev;
@@ -1417,6 +1477,7 @@ export default function HomePage() {
     if (lastTurn.status === 'reading' || lastTurn.status === 'streaming')
       return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'checking';
     if (lastTurn.status === 'completed') {
+      if (lastTurn.intent === 'chat' || lastTurn.intent === 'ambiguous' || lastTurn.mode === 'chat') return 'idle';
       if (lastTurn.kind === 'paste' && lastTurn.claims) {
         const checks = lastTurn.claims.filter((c) => c.checkable).map((c) =>
           (c.checkOverride ?? checkClaim(c.text, c.citations.map((n) => lastTurn.sources.find((src) => src.index === n)).filter(Boolean) as SourceItem[])));
@@ -1472,7 +1533,12 @@ export default function HomePage() {
     setMainView('proof');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const railIndex = mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
+  const openAbout = () => {
+    setThreadsOpen(false);
+    setMainView('about');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const railIndex = mainView === 'about' ? 3 : mainView === 'proof' ? 2 : inputMode === 'paste' ? 1 : 0;
   const dockNavRef = useRef<HTMLElement>(null);
   const dockBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dockPill, setDockPill] = useState<{ top: number; height: number }>({ top: 7, height: 54 });
@@ -1493,6 +1559,7 @@ export default function HomePage() {
     { plain: 'Ask', Icon: MessageCircleQuestion, action: () => { focusAskBox('ask'); setMobileSidebarOpen(false); } },
     { plain: 'Paste', Icon: ClipboardPaste, action: () => { focusAskBox('paste'); setMobileSidebarOpen(false); } },
     { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
+    { plain: 'About Us', Icon: Info, action: () => { openAbout(); setMobileSidebarOpen(false); } },
   ];
   const statusText = listening
     ? 'Listening'
@@ -1507,7 +1574,7 @@ export default function HomePage() {
             : systemState === 'FAULT'
               ? 'That run broke'
               : 'Checking claims';
-  const panelCounts = lastTurn && lastTurn.status === 'completed' ? verdictCounts(lastTurn) : null;
+  const panelCounts = lastTurn && lastTurn.status === 'completed' && lastTurn.intent !== 'chat' && lastTurn.intent !== 'ambiguous' && lastTurn.mode !== 'chat' ? verdictCounts(lastTurn) : null;
   const panelMemory = activeThread
     ? memoryLines(activeThread).filter((l) => !(activeThread.deletedMemoryIds ?? []).includes(l.id))
     : [];
@@ -1604,24 +1671,6 @@ export default function HomePage() {
             </button>
           </div>
 
-          <div aria-hidden="true" className="sidebar-group-sep"><span /></div>
-
-          <div className="sidebar-library sidebar-tools">
-            <p className="micro-label sidebar-group-label sidebar-expanded-only">Tools</p>
-            <button type="button" onClick={handleExportTrail} aria-label="Export trail" aria-disabled={!activeThread} title={activeThread ? 'Download this trail as Markdown and copy it' : 'Ask something first, then export the trail'} className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '285ms' }}>
-              <Download className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="sidebar-expanded-only flex-1 text-left">Export trail</span>
-            </button>
-            <button type="button" onClick={() => { openProof(); setMobileSidebarOpen(false); }} aria-label="How it works" title="How Aletheia proves every step" className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '330ms' }}>
-              <CircleHelp className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="sidebar-expanded-only flex-1 text-left">How it works</span>
-            </button>
-            <button type="button" onClick={() => { setActiveOverlay('shortcuts'); setMobileSidebarOpen(false); }} aria-haspopup="dialog" aria-expanded={activeOverlay === 'shortcuts'} aria-label="Keyboard shortcuts" title="Keyboard shortcuts ( ? )" className="sidebar-action" style={{ ['--sidebar-stagger' as string]: '375ms' }}>
-              <Keyboard className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="sidebar-expanded-only flex-1 text-left">Shortcuts</span>
-              <span className="sidebar-expanded-only text-[12px] text-[var(--text-faint)]">?</span>
-            </button>
-          </div>
         </div>
         {/* Bottom utility: theme and Keys, pinned under the scroll area. */}
         <div className="sidebar-bottom">
@@ -1677,6 +1726,43 @@ export default function HomePage() {
                 <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={handleModelChange} disabled={isStreaming} providerKeyStatus={providerKeyStatus} availabilityKnown={modelsKnown} open={activeOverlay === 'model'} onOpenChange={(open) => setActiveOverlay(open ? 'model' : null)} />
               </div>
               <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--text-muted)]">Checked suits most questions. Official only and Past year limit which sources count.</p>
+              <p className="mt-4 text-[12px] font-semibold tracking-[0.04em] text-[var(--text-faint)] uppercase">Her voice</p>
+              {femaleVoices.length > 0 ? (
+                <>
+                  <div className="mt-2 flex items-center gap-2">
+                    <select
+                      aria-label="Aletheia voice"
+                      value={savedVoiceName ?? ''}
+                      onChange={(e) => chooseVoice(e.target.value)}
+                      className="voice-select min-h-[40px] min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[13.5px] text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      <option value="">Best female voice{chosenVoice && !savedVoiceName ? ` (${chosenVoice.name})` : ''}</option>
+                      {femaleVoices.map((voice) => (
+                        <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
+                          {voice.name} · {voice.lang}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => speakLine(VOICE_PREVIEW_LINE, chosenVoice)}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      Preview
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+                    {chosenVoice ? `Speaking as ${chosenVoice.name}.` : 'Best female voice in this browser.'} Picking one previews her voice and saves it.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+                  {voicesKnown
+                    ? 'This browser offers no female voice, so she uses its default voice. Chrome or Edge on Windows gives her Aria or Jenny.'
+                    : 'Listening for voices in this browser…'}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1689,6 +1775,7 @@ export default function HomePage() {
           { label: 'Ask a question', hint: 'Checked ledger out', run: () => focusAskBox('ask') },
           { label: 'Paste and check', hint: 'Claim by claim diff', run: () => focusAskBox('paste') },
           { label: 'Proof', hint: 'How I prove it', run: () => openProof() },
+          { label: 'About Us', hint: 'What Aletheia is', run: () => openAbout() },
           { label: 'Export trail', hint: 'Markdown download and copy', run: () => { void handleExportTrail(); } },
           { label: 'Memory', hint: 'What I am carrying', run: () => openMemory() },
           { label: 'Keys', hint: 'Your own API key, optional', run: () => setSettingsOpen(true) },
@@ -2047,6 +2134,14 @@ export default function HomePage() {
           </section>
           </section>
         </main>
+      ) : mainView === 'about' ? (
+        <AboutUs
+          hasFreeStack={hasFreeStack}
+          ownKeySet={ownKeySet}
+          searchProviders={searchProviders}
+          onBackToAsk={() => focusAskBox(inputMode)}
+          onOpenKeys={() => setSettingsOpen(true)}
+        />
       ) : !activeThread ? (
         <main className="mx-auto w-full max-w-[800px] flex-1 px-4 pt-20 pb-10 md:px-6 lg:pt-16">
           {showAvatarSheet && <div className="mb-8"><AvatarStateSheet /></div>}
@@ -2220,7 +2315,7 @@ export default function HomePage() {
                           </p>
                           {turn.status === 'completed' && (
                             <div className="mt-3 flex flex-wrap gap-2">
-                              {(verdictCounts(turn).notFound > 0 || verdictCounts(turn).weak > 0) && turn.depth !== 'deep' && (
+                              {turn.intent !== 'chat' && turn.intent !== 'ambiguous' && turn.mode !== 'chat' && (verdictCounts(turn).notFound > 0 || verdictCounts(turn).weak > 0) && turn.depth !== 'deep' && (
                                 <button
                                   type="button"
                                   disabled={isStreaming}
@@ -2243,10 +2338,12 @@ export default function HomePage() {
                         </div>
                       </div>
                     </div>
-                    <PipelineStatus
-                      turn={turn}
-                      onOpenKeySettings={() => setSettingsOpen(true)}
-                    />
+                    {turn.intent !== 'chat' && turn.intent !== 'ambiguous' && turn.mode !== 'chat' && (
+                      <PipelineStatus
+                        turn={turn}
+                        onOpenKeySettings={() => setSettingsOpen(true)}
+                      />
+                    )}
 
                     <AnswerView
                       turn={turn}
@@ -2271,7 +2368,7 @@ export default function HomePage() {
             </div>
           </main>
 
-          <div className="sticky bottom-0 z-20 bg-[var(--bg-canvas)]">
+          <div className="composer-dock">
             <div className="mx-auto w-full max-w-[800px] px-4 pt-2 pb-4 md:px-6">
               <div className="mb-1.5 flex items-center">
                 <ModeSwitch inputMode={inputMode} setInputMode={(mode) => { setInputMode(mode); setAgentNotice(mode === 'paste' ? 'Paste mode. Hand me the document.' : 'Ask mode. What next?'); }} />
@@ -2300,7 +2397,6 @@ export default function HomePage() {
         </div>
       )}
 
-      <Footer />
       </div>
 
       {/* Right panel: her portrait, live status, and the quiet sections.

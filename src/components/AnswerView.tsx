@@ -734,6 +734,7 @@ export function AnswerView({
   const [filter, setFilter] = useState<'all' | 'attention'>('all');
   const [selectedPasteKey, setSelectedPasteKey] = useState<string | null>(null);
   const [proofOpen, setProofOpen] = useState(false);
+  const isChatTurn = turn.intent === 'chat' || turn.intent === 'ambiguous' || turn.mode === 'chat';
 
   const audit = useMemo(
     () => parseAuditAnswer(turn.answer, turn.sources, turn.checkOverrides ?? {}),
@@ -748,6 +749,8 @@ export function AnswerView({
           : usedSourceIndices(turn.answer, turn.sources),
     [turn.answer, turn.claims, turn.kind, turn.mode, turn.sources]
   );
+
+  if (isChatTurn) return null;
 
   const pasteRows: PasteRow[] = useMemo(() => {
     if (turn.kind !== 'paste' || !turn.claims) return [];

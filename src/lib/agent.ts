@@ -43,6 +43,9 @@ export interface VerdictCounts {
 }
 
 export function verdictCounts(turn: Turn): VerdictCounts {
+  if (turn.intent === 'chat' || turn.intent === 'ambiguous' || turn.mode === 'chat') {
+    return { verified: 0, weak: 0, notFound: 0, total: 0, premise: false };
+  }
   if (turn.kind === 'paste' && turn.claims) {
     const checks = turn.claims
       .filter((c) => c.checkable)
@@ -97,6 +100,9 @@ function countPhrase(n: number, noun: string): string {
 /** Her spoken-style line for a turn, from its real state. */
 export function agentLineForTurn(turn: Turn, memoryCount = 0): string {
   const paste = turn.kind === 'paste';
+  if (turn.intent === 'chat' || turn.intent === 'ambiguous' || turn.mode === 'chat') {
+    return turn.answer || 'One moment.';
+  }
   if (turn.status === 'error') {
     return 'That run broke. Nothing was proven, so I will not dress it up. Try again, or run me extractive with no key.';
   }

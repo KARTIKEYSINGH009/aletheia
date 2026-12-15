@@ -3,6 +3,7 @@ import { parseAuditAnswer } from '@/lib/audit';
 import { checkClaim, claimSourceScore } from '@/lib/check';
 import {
   buildExtractiveAnswer,
+  generateChatReply,
   generateFollowups,
   judgeEntailment,
   MAX_PASTE_CLAIMS,
@@ -13,6 +14,7 @@ import {
 } from '@/lib/llm';
 import { searchAndVerifySources, searchAndVerifySourcesWithStatus } from '@/lib/search';
 import { checkServerKeyUse, clientIp } from '@/lib/rateLimit';
+import { cannedChatReply, classifyIntent } from '@/lib/intent';
 import type {
   AskRequestBody,
   Depth,
@@ -129,6 +131,8 @@ export async function POST(request: NextRequest) {
       : '';
 
   const byoCloudflareAccountId = typeof body.byoCloudflareAccountId === 'string' ? body.byoCloudflareAccountId.trim().slice(0, 128) : '';
+  const intentResult = classifyIntent(query, kind);
+  const intent = intentResult.intent;
   let provider = wantsExtractive ? null : resolveProvider(requestedModel, byoKey, { cloudflareAccountId: byoCloudflareAccountId });
 
   // Server free provider stack powers visitors with no own key.
@@ -138,7 +142,7 @@ export async function POST(request: NextRequest) {
     const check = checkServerKeyUse({
       ip: clientIp(request),
       kind,
-      depth,
+      depth: intent === 'research' ? depth : 'checked',
       queryLength: query.length,
     });
     if (!check.ok) {
@@ -186,6 +190,8 @@ export async function POST(request: NextRequest) {
       try {
         if (kind === 'paste') {
           await runPasteCheck();
+        } else if (intent !== 'research') {
+          await runChat();
         } else {
           await runAsk();
         }
@@ -200,6 +206,29 @@ export async function POST(request: NextRequest) {
         send('error', { message, error: message, status: 'error', sourcesUsed, followups: [] });
       } finally {
         controller.close();
+      }
+
+      async function runChat() {
+        // Chat and ambiguous intent: no search, no proof, no sources,
+        // no research follow-ups. One conversational reply only.
+        send('intent', { intent, reason: intentResult.reason, sourcesUsed: 0, followups: [] });
+        sendPipeline('writing', intent === 'ambiguous' ? 'One quick question first.' : 'Just talking. No search needed.');
+        const chatIntent = intent === 'ambiguous' ? 'ambiguous' : 'chat';
+        const canned = cannedChatReply(query, chatIntent);
+        const reply = await generateChatReply(query, history, provider, chatIntent, canned);
+        for (let i = 0; i < reply.length; i += 48) send('delta', { text: reply.slice(i, i + 48) });
+        send('followups', { followups: [], sourcesUsed: 0 });
+        sendPipeline('done', 'Done. No sources needed for that one.');
+        send('done', {
+          final: true,
+          status: 'completed',
+          error: null,
+          mode: 'chat',
+          intent,
+          model: provider ? `${provider.provider}:${provider.model}` : 'chat:canned',
+          unsourcedWarning: false,
+          sourcesUsed: 0,
+        });
       }
 
       async function runAsk() {
@@ -382,6 +411,7 @@ export async function POST(request: NextRequest) {
           status: 'completed',
           error: null,
           mode: provider ? 'llm' : 'extractive',
+          intent,
           model: provider ? `${provider.provider}:${provider.model}` : 'extractive:live',
           unsourcedWarning: sourcesUsed === 0,
           sourcesUsed,
@@ -558,6 +588,7 @@ export async function POST(request: NextRequest) {
           status: 'completed',
           error: null,
           mode: provider ? 'llm' : 'extractive',
+          intent,
           model: provider ? `${provider.provider}:${provider.model}` : 'extractive:live',
           unsourcedWarning: sourcesUsed === 0,
           sourcesUsed,

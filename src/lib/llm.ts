@@ -848,3 +848,45 @@ export async function splitPasteClaims(
   }
   return splitPasteClaimsExtractive(text);
 }
+
+/**
+ * Conversational reply for chat and ambiguous intent. No web search
+ * has run, so she must not claim sources, proof or current facts.
+ * Ambiguous messages get exactly one clarifying question with an
+ * offer to verify. Falls back to the canned reply on any failure
+ * for server providers; a rejected BYO key fails loudly.
+ */
+export async function generateChatReply(
+  query: string,
+  history: HistoryMessage[],
+  provider: ResolvedProvider | null,
+  intent: 'chat' | 'ambiguous',
+  canned: string
+): Promise<string> {
+  if (!provider) return canned;
+  const system = [
+    'You are Aletheia, a clever, calm, honest fox verification agent.',
+    'This message is conversation, not a fact-check. Reply conversationally, warm and brief, plain words first.',
+    'No web search has run. Never claim you searched, verified, or cite sources. Do not present current or factual claims as proven; if a fact matters, offer to verify it against live sources.',
+    'Opinions are labelled as taste, never proof. Creative writing is welcome.',
+    intent === 'ambiguous'
+      ? 'The message is ambiguous. Ask exactly one short clarifying question, and offer to verify if there is a claim.'
+      : 'Keep it natural. One short reply, at most a few sentences unless they asked for a poem or story.',
+    'No emojis. No headings. No proof ledger language.',
+  ].join(' ');
+  try {
+    const raw = await chatCompleteJson(
+      provider,
+      [
+        { role: 'system', content: system },
+        ...history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) })),
+        { role: 'user', content: query.slice(0, 2000) },
+      ],
+      500
+    );
+    return raw.trim() || canned;
+  } catch (err) {
+    if (provider.byo) throw err;
+    return canned;
+  }
+}
