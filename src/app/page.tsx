@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Brain, Info, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, Search, ShieldCheck, SlidersHorizontal, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
-import { AletheiaAvatar, AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
+import { AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
+import { FoxVideoAvatar } from '@/components/FoxVideoAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { AskBox } from '@/components/AskBox';
 import { AboutUs } from '@/components/Footer';
@@ -2451,9 +2452,9 @@ export default function HomePage() {
           </div>
 
           <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
-            {/* Full-body exact fox inside one warm circle, never face-cropped. */}
+            {/* Avatar fox movement variants inside one warm circle. */}
             <div className="panel-fox-circle">
-              <AletheiaAvatar state={avatarState} size={136} />
+              <FoxVideoAvatar state={avatarState} size={148} />
             </div>
             <h2 className="mt-3 text-[22px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
             <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] text-[var(--text-muted)]" aria-live="polite">
