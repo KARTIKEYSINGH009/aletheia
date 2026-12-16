@@ -695,6 +695,8 @@ export default function HomePage() {
   const setThreadsOpen = (next: boolean | ((v: boolean) => boolean)) => setActiveOverlay((prev) => { const open = typeof next === 'function' ? (next as (v:boolean)=>boolean)(prev === 'threads') : next; return open ? 'threads' : null; });
   const setMemoryOpen = (open: boolean) => setActiveOverlay(open ? 'memory' : null);
   const [askFocused, setAskFocused] = useState<boolean>(false);
+  /* Hovering the fox: status reads Attentive while she perks up. */
+  const [foxHovered, setFoxHovered] = useState<boolean>(false);
   /* Typing in the composer: she listens (waking movement) while
      keys are landing, settles back shortly after they stop. */
   const [typing, setTyping] = useState<boolean>(false);
@@ -1594,7 +1596,9 @@ export default function HomePage() {
     ? 'Listening'
     : speaking
       ? 'Speaking'
-      : systemState === 'IDLE'
+      : foxHovered && avatarState === 'idle'
+        ? 'Attentive'
+        : systemState === 'IDLE'
         ? 'Ready'
         : systemState === 'THINKING'
           ? 'Thinking'
@@ -2472,11 +2476,11 @@ export default function HomePage() {
           <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
             {/* Avatar fox movement variants inside one warm circle. */}
             <div className="panel-fox-circle">
-              <FoxVideoAvatar state={avatarState} size={148} />
+              <FoxVideoAvatar state={avatarState} size={148} onHoverChange={setFoxHovered} />
             </div>
             <h2 className="mt-3 text-[22px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
             <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] text-[var(--text-muted)]" aria-live="polite">
-              <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
+              <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' && statusText !== 'Attentive' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : statusText === 'Attentive' ? 'var(--accent)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
               {statusText}
             </p>
             <p className="mt-1 text-[13px] text-[var(--text-faint)]">Clever, calm, honest.</p>

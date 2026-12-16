@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { AvatarState } from '@/components/AletheiaAvatar';
 import { FOX_POSTER } from '@/lib/foxVideos/poster';
 
@@ -9,24 +9,29 @@ import { FOX_POSTER } from '@/lib/foxVideos/poster';
   avatar and re-encoded as alpha WebM (256px, green key removed,
   despilled) embedded in code chunks.
 
-  Why she used to only blink: the idle variant is a blink/breathing
-  loop, and idle was the state she sat in almost all the time.
-  Searching also mapped to idle, and focus/typing stopped mattering
-  after the first completed turn. Now:
+  Movement wiring:
     - Idle cycles gentle movements: idle -> waking -> idle ->
       working -> idle -> making, so she is visibly alive at rest.
-    - Hovering her is attentive (waking).
+    - Hovering her is attentive (waking), held while hovered, with
+      a visible scale lift, the waking clip restarted from frame 0,
+      and an "Attentive" status reported to the panel. Hover never
+      interrupts real work (audit, verified, speaking).
     - Typing is listening (waking), wired in page.tsx.
     - Audit/search/check/deep is working, verified is milestone,
       speaking is making.
-  All variants preload after first paint, and state changes
-  double-buffer crossfade: the new clip starts playing underneath
-  at opacity 0, fades in over 350ms, then the old clip is removed.
+
+  Transitions never ghost: there is exactly ONE video element.
+  The old double-buffer crossfade overlapped two alpha foxes and
+  showed a double body. Now a swap dips sequentially through the
+  poster still: current clip fades out (110ms), poster shows alone
+  as the bridge, poster fades out, then the new clip fades in.
+  Two fox bodies are never on screen at the same time.
   Reduced motion or video failure: static poster. Videos loop muted
   inline, pause offscreen or when the tab hides.
 */
 
 type FoxVariant = 'idle' | 'waking' | 'working' | 'making' | 'milestone';
+type Phase = 'bridge' | 'out' | 'pre-in' | 'in';
 
 const VARIANT_FOR: Record<AvatarState, FoxVariant> = {
   idle: 'idle',
@@ -80,26 +85,33 @@ function loadVariant(variant: FoxVariant): Promise<string> {
   return promise;
 }
 
-interface Layer {
-  key: number;
+interface CurrentClip {
   variant: FoxVariant;
   src: string;
-  /** True once this layer is the visible front layer. */
-  front: boolean;
 }
 
-let layerSeq = 0;
-
-export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size?: number }) {
+export function FoxVideoAvatar({
+  state,
+  size = 136,
+  onHoverChange,
+}: {
+  state: AvatarState;
+  size?: number;
+  onHoverChange?: (hovered: boolean) => void;
+}) {
   const [reduced, setReduced] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [visible, setVisible] = useState(true);
   const [cycleIndex, setCycleIndex] = useState(0);
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [current, setCurrent] = useState<CurrentClip | null>(null);
+  const [phase, setPhase] = useState<Phase>('bridge');
   const [failed, setFailed] = useState(false);
   const rootRef = useRef<HTMLSpanElement | null>(null);
-  const videoRefs = useRef(new Map<number, HTMLVideoElement>());
-  const desiredRef = useRef<FoxVariant>('idle');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const currentRef = useRef<CurrentClip | null>(null);
+  const phaseRef = useRef<Phase>('bridge');
+  currentRef.current = current;
+  phaseRef.current = phase;
 
   /* What she should be doing right now. Hover beats the idle cycle
      but never interrupts real work (audit, verified, speaking). */
@@ -110,7 +122,6 @@ export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size
         ? 'waking'
         : IDLE_CYCLE[cycleIndex][0]
       : baseVariant;
-  desiredRef.current = desired;
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -120,8 +131,7 @@ export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  /* Preload every movement after first paint so state changes swap
-     instantly instead of waiting on a chunk. */
+  /* Preload every movement after first paint so swaps are instant. */
   useEffect(() => {
     if (reduced) return;
     const idle = window.requestIdleCallback
@@ -155,7 +165,7 @@ export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size
     if (state !== 'idle') setCycleIndex(0);
   }, [state]);
 
-  /* Visibility: pause clips and the cycle offscreen or tab-hidden. */
+  /* Visibility: pause the clip and the cycle offscreen/tab-hidden. */
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -172,56 +182,78 @@ export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size
     return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); };
   }, []);
 
-  /* Swap to the desired variant with a crossfade. The incoming clip
-     is added under the front layer, starts playing, then fades in;
-     the old layer is dropped after the fade. */
+  /* Swap to the desired variant by dipping through the poster.
+     Sequential phases, one video element, never two bodies:
+       in -> out (clip fades, poster hidden)
+          -> bridge (poster alone while the new clip loads)
+          -> pre-in (poster fades, new clip mounted at opacity 0)
+          -> in (new clip fades up over the bare disc) */
   useEffect(() => {
     if (reduced) return;
-    let alive = true;
-    loadVariant(desired)
-      .then((src) => {
-        if (!alive || desiredRef.current !== desired) return;
+    if (currentRef.current?.variant === desired && phaseRef.current === 'in') return;
+    let cancelled = false;
+    const timers: number[] = [];
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => { timers.push(window.setTimeout(resolve, ms)); });
+    const run = async () => {
+      try {
+        if (currentRef.current && phaseRef.current === 'in') {
+          setPhase('out');
+          await wait(125);
+          if (cancelled) return;
+        }
+        setPhase('bridge');
+        const [src] = await Promise.all([loadVariant(desired), wait(75)]);
+        if (cancelled) return;
         setFailed(false);
-        setLayers((prev) => {
-          const front = prev[prev.length - 1];
-          if (front && front.variant === desired && front.front) return prev;
-          const layer: Layer = { key: ++layerSeq, variant: desired, src, front: false };
-          return [...prev.slice(-1), layer];
-        });
-      })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
+        setCurrent({ variant: desired, src });
+        setPhase('pre-in');
+        await wait(80);
+        if (cancelled) return;
+        const video = videoRef.current;
+        if (video) {
+          video.currentTime = 0;
+          void video.play().catch(() => {});
+        }
+        setPhase('in');
+      } catch {
+        if (!cancelled) { setFailed(true); setPhase('bridge'); }
+      }
+    };
+    void run();
+    return () => { cancelled = true; timers.forEach((t) => window.clearTimeout(t)); };
   }, [desired, reduced]);
 
-  const promoteLayer = useCallback((key: number) => {
-    setLayers((prev) => {
-      const idx = prev.findIndex((l) => l.key === key);
-      if (idx === -1 || prev[idx].front) return prev;
-      /* Only promote if this layer is still the desired movement. */
-      if (prev[idx].variant !== desiredRef.current) {
-        return prev.filter((l) => l.key !== key);
-      }
-      return prev.map((l) => ({ ...l, front: l.key === key }));
-    });
-    /* Drop the faded-out layer once the crossfade has finished. */
-    window.setTimeout(() => {
-      setLayers((prev) => (prev.length > 1 ? prev.filter((l) => l.front) : prev));
-    }, 420);
-  }, []);
-
-  /* Play the front (and incoming) clips, pause everything else. */
+  /* Play/pause with visibility; hovered attentive plays a touch
+     faster so the reaction reads even mid-clip. */
   useEffect(() => {
-    layers.forEach((layer, i) => {
-      const video = videoRefs.current.get(layer.key);
-      if (!video) return;
-      const shouldPlay = visible && !reduced && i === layers.length - 1;
-      if (shouldPlay) void video.play().catch(() => setFailed(true));
-      else video.pause();
-    });
-  }, [layers, visible, reduced]);
+    const video = videoRef.current;
+    if (!video) return;
+    video.playbackRate = hovered && state === 'idle' ? 1.15 : 1;
+    if (visible && !reduced && phase === 'in') void video.play().catch(() => {});
+    else if (!visible || reduced) video.pause();
+  }, [visible, reduced, phase, current, hovered, state]);
 
-  const frontVariant = layers.length > 0 ? layers[layers.length - 1].variant : desired;
-  const showVideo = !reduced && !failed && layers.length > 0;
+  /* Hover reaction must be unmistakable even when the idle cycle
+     already happens to be on the waking clip: restart it from
+     frame 0 so she visibly perks up the moment the pointer lands.
+     The scale lift is in CSS via data-fox-hovered. */
+  useEffect(() => {
+    if (!hovered || state !== 'idle') return;
+    const video = videoRef.current;
+    if (video && currentRef.current?.variant === 'waking' && phaseRef.current === 'in') {
+      video.currentTime = 0;
+      void video.play().catch(() => {});
+    }
+  }, [hovered, state]);
+
+  const setHover = (next: boolean) => {
+    setHovered(next);
+    onHoverChange?.(next);
+  };
+
+  const showVideo = !reduced && !failed && current !== null;
+  const posterVisible = reduced || failed || !current || phase === 'bridge';
 
   return (
     <span
@@ -229,43 +261,44 @@ export function FoxVideoAvatar({ state, size = 136 }: { state: AvatarState; size
       className="fox-video-avatar"
       style={{ width: size, height: size }}
       role="img"
-      aria-label={`Aletheia the fox, ${state}`}
-      data-fox-variant={frontVariant}
+      aria-label={`Aletheia the fox, ${hovered && state === 'idle' ? 'attentive' : state}`}
+      data-fox-variant={current?.variant ?? 'poster'}
       data-fox-desired={desired}
       data-fox-state={state}
+      data-fox-phase={phase}
       data-fox-hovered={hovered ? '1' : '0'}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}
     >
-      {/* Poster under the video: instant paint, reduced-motion still,
-          and the fallback if the video cannot play. */}
+      {/* Poster: instant paint, the single-body bridge between
+          clips, reduced-motion still, and failure fallback. It is
+          hidden whenever a clip is fading, so it never doubles
+          with the video. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={FOX_POSTER} alt="" aria-hidden="true" className="fox-video-poster" draggable={false} />
-      {showVideo && layers.map((layer) => (
+      <img
+        src={FOX_POSTER}
+        alt=""
+        aria-hidden="true"
+        className="fox-video-poster"
+        style={{ opacity: posterVisible ? 1 : 0 }}
+        draggable={false}
+      />
+      {showVideo && (
         <video
-          key={layer.key}
-          ref={(el) => {
-            if (el) videoRefs.current.set(layer.key, el);
-            else videoRefs.current.delete(layer.key);
-          }}
+          ref={videoRef}
           className="fox-video"
-          style={{ opacity: layer.front ? 1 : 0 }}
-          src={layer.src}
-          poster={FOX_POSTER}
+          style={{ opacity: phase === 'in' ? 1 : 0 }}
+          src={current.src}
           autoPlay
           loop
           muted
           playsInline
           preload="auto"
           aria-hidden="true"
-          data-fox-layer={layer.variant}
-          onCanPlay={(e) => {
-            void e.currentTarget.play().catch(() => {});
-            promoteLayer(layer.key);
-          }}
-          onError={() => setFailed(true)}
+          data-fox-layer={current.variant}
+          onError={() => { setFailed(true); setPhase('bridge'); }}
         />
-      ))}
+      )}
     </span>
   );
 }
