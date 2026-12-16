@@ -47,7 +47,9 @@ interface Movement {
 
 const MOVEMENT_FOR: Record<AvatarState, Movement> = {
   idle: { variant: 'making', rate: 0.78, restMs: 4500, repeat: 'rest-loop' },
-  attentive: { variant: 'idle', rate: 0.75, restMs: 5000, repeat: 'rest-loop' },
+  /* Attentive uses the full-body making clip, not the idle close-up:
+     the idle source is a bust crop with legs cut at the frame edge. */
+  attentive: { variant: 'making', rate: 0.75, restMs: 5000, repeat: 'rest-loop' },
   listening: { variant: 'waking', rate: 0.85, restMs: 3200, repeat: 'rest-loop' },
   searching: { variant: 'working', rate: 0.82, restMs: 2600, repeat: 'rest-loop' },
   checking: { variant: 'working', rate: 0.82, restMs: 2600, repeat: 'rest-loop' },
@@ -60,7 +62,7 @@ const MOVEMENT_FOR: Record<AvatarState, Movement> = {
   speaking: { variant: 'making', rate: 0.8, restMs: 3000, repeat: 'rest-loop' },
 };
 
-const SETTLE: Movement = { variant: 'idle', rate: 0.75, restMs: 5000, repeat: 'rest-loop' };
+const SETTLE: Movement = { variant: 'making', rate: 0.75, restMs: 5000, repeat: 'rest-loop' };
 
 const LOADERS: Record<FoxVariant, () => Promise<string>> = {
   idle: () => import('@/lib/foxVideos/idle').then((m) => m.FOX_VIDEO_IDLE),

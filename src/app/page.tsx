@@ -2482,7 +2482,7 @@ export default function HomePage() {
         className={`right-panel ${panelOpen ? 'right-panel-open' : 'right-panel-closed'} ${mobilePanelOpen ? 'right-panel-mobile-open' : ''}`}
       >
         <div className="right-panel-inner">
-          <div className="flex items-center justify-end px-4 pt-3">
+          <div className="flex items-center justify-end px-4 pt-2">
             {/* No panel title: her name sits under the fox below, and
                 the wordmark is in the left sidebar. Close only. */}
             <button
@@ -2496,17 +2496,16 @@ export default function HomePage() {
             </button>
           </div>
 
-          <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
+          <div className="flex flex-col items-center px-5 pt-0 pb-3 text-center">
             {/* Avatar fox movement variants inside one warm circle. */}
             <div className="panel-fox-circle">
-              <FoxVideoAvatar state={avatarState} size={68} onHoverChange={setFoxHovered} />
+              <FoxVideoAvatar state={avatarState} size={76} onHoverChange={setFoxHovered} />
             </div>
-            <h2 className="mt-2.5 text-[19px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
-            <p className="mt-1 inline-flex min-h-[20px] max-w-full items-center justify-center gap-1.5 text-center text-[13.5px] leading-snug text-[var(--text-muted)]" aria-live="polite" data-fox-status={statusText}>
+            <h2 className="mt-1.5 text-[19px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
+            <p className="mt-0.5 inline-flex min-h-[20px] max-w-full items-center justify-center gap-1.5 text-center text-[13.5px] leading-snug text-[var(--text-muted)]" aria-live="polite" data-fox-status={statusText}>
               <statusMeta.Icon aria-hidden="true" className={`h-[15px] w-[15px] shrink-0 ${statusMeta.active ? 'state-tick' : ''}`} style={{ color: statusMeta.tone }} strokeWidth={2} />
               <span>{statusText}</span>
             </p>
-            <p className="mt-1 text-[13px] text-[var(--text-faint)]">Clever, calm, honest.</p>
           </div>
 
           <div className="px-4">
@@ -2530,7 +2529,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="right-panel-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-6">
+          <div className="right-panel-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-5">
             {panelTab === 'overview' && (
               <>
                 {/* Recent trails live once, in the left sidebar.
