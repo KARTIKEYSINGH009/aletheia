@@ -23,6 +23,7 @@ import type {
   Depth,
   HistoryMessage,
   PasteClaim,
+  PipelineDetail,
   PipelineStage,
   SearchFilters,
   SearchStatus,
@@ -194,11 +195,12 @@ export async function POST(request: NextRequest) {
       const sendPipeline = (
         stage: PipelineStage,
         message: string,
-        extra: { candidates?: number; claimCount?: number; providersTried?: string[] } = {}
+        extra: { candidates?: number; claimCount?: number; providersTried?: string[]; detail?: PipelineDetail } = {}
       ) => {
         if (typeof extra.candidates === 'number') candidateCount = extra.candidates;
         send('pipeline', {
           stage,
+          ...(extra.detail ? { detail: extra.detail } : {}),
           message,
           queryCount,
           candidates: candidateCount,
@@ -254,7 +256,7 @@ export async function POST(request: NextRequest) {
 
       async function runAsk() {
         send('intent', { intent, reason: intentResult.reason, sourcesUsed: 0, followups: [] });
-        sendPipeline('rewriting', 'Breaking the question into searchable claims.');
+        sendPipeline('rewriting', 'Breaking the question into searchable claims.', { detail: 'rewriting-query' });
         const rewrittenQueries = await rewriteSearchQueries(query, history, provider);
         const queries = rewrittenQueries.length > 0 ? rewrittenQueries : [query];
         queryCount = queries.length;
@@ -272,6 +274,7 @@ export async function POST(request: NextRequest) {
               sendPipeline(p.stage, p.message, {
                 candidates: p.candidates,
                 providersTried: p.providersTried,
+                detail: p.stage === 'reading' ? 'fetching-pages' : 'searching-live',
               });
             },
           }
@@ -290,8 +293,9 @@ export async function POST(request: NextRequest) {
         sendPipeline(
           'cross-checking',
           sourcesUsed > 0
-            ? `Cross-checking claims against ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`
-            : 'No fetched sources to cross-check against.'
+            ? `Tracing claims to passages in ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`
+            : 'No fetched sources to trace claims against.',
+          { detail: 'tracing-claims' }
         );
 
         let fullAnswer = '';
@@ -302,7 +306,8 @@ export async function POST(request: NextRequest) {
             ? `Writing the checked answer from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`
             : sourcesUsed > 0
               ? `Extracting findings directly from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'} (no LLM).`
-              : 'No sources fetched, so the extractive answer can only say so.'
+              : 'No sources fetched, so the extractive answer can only say so.',
+          { detail: 'building-proof' }
         );
 
         try {
@@ -329,7 +334,7 @@ export async function POST(request: NextRequest) {
               message: `Deep second pass: searching again for ${weakSteps.length} weak or missing ${weakSteps.length === 1 ? 'step' : 'steps'}.`,
               sourcesUsed,
             });
-            sendPipeline('searching', `Deep second pass: searching again for ${weakSteps.length} weak or missing ${weakSteps.length === 1 ? 'step' : 'steps'}.`, { claimCount: weakSteps.length });
+            sendPipeline('searching', `Deep second pass: searching again for ${weakSteps.length} weak or missing ${weakSteps.length === 1 ? 'step' : 'steps'}.`, { claimCount: weakSteps.length, detail: 'searching-live' });
             const extraLists = await Promise.all(
               weakSteps.map((step) =>
                 searchAndVerifySources([step.text.slice(0, 180)], byoTavilyKey, {
@@ -347,7 +352,7 @@ export async function POST(request: NextRequest) {
             sourcesUsed = verifiedSources.length;
             if (verifiedSources.length > before) {
               send('sources', { sources: publicSources(verifiedSources), sourcesUsed });
-              sendPipeline('cross-checking', `Cross-checking against all ${sourcesUsed} fetched sources after the deep second pass.`);
+              sendPipeline('cross-checking', `Tracing claims against all ${sourcesUsed} fetched sources after the deep second pass.`, { detail: 'tracing-claims' });
               send('status', {
                 message: `Deep second pass added ${verifiedSources.length - before} new ${verifiedSources.length - before === 1 ? 'source' : 'sources'}. Rewriting the answer against all fetched passages.`,
               });
@@ -401,6 +406,7 @@ export async function POST(request: NextRequest) {
         }
 
         if (provider && fullAnswer && verifiedSources.length > 0) {
+          sendPipeline('cross-checking', 'Checking numbers, dates and quoted values in the draft against fetched passages.', { detail: 'checking-numbers' });
           const auditNow = parseAuditAnswer(fullAnswer, publicSources(verifiedSources));
           const borderline = [
             ...(auditNow.direct && auditNow.directCheck ? [{ claim: auditNow.direct, citations: auditNow.directCitations, check: auditNow.directCheck }] : []),
@@ -408,7 +414,7 @@ export async function POST(request: NextRequest) {
           ].filter((item) => item.citations.length > 0 && (item.check.status === 'weak' || (item.check.status === 'verified' && item.check.overlap < 0.8)));
           if (borderline.length > 0) {
             send('status', { message: 'Meaning check on borderline claims. Code checks already ran first.', sourcesUsed });
-            sendPipeline('cross-checking', `Meaning-checking ${borderline.length} borderline ${borderline.length === 1 ? 'claim' : 'claims'} against fetched passages.`, { claimCount: borderline.length });
+            sendPipeline('cross-checking', `Comparing ${borderline.length} borderline ${borderline.length === 1 ? 'claim' : 'claims'} with fetched passages.`, { claimCount: borderline.length, detail: 'comparing-sources' });
             const overrides = await judgeEntailment(provider, borderline.map((item) => ({
               claim: item.claim,
               check: item.check,
@@ -439,7 +445,7 @@ export async function POST(request: NextRequest) {
       }
 
       async function runPasteCheck() {
-        sendPipeline('rewriting', 'Reading the pasted text and splitting it into checkable claims.');
+        sendPipeline('rewriting', 'Reading the pasted text and splitting it into checkable claims.', { detail: 'splitting-claims' });
         send('query_rewrite', { queries: [], queryCount: 0, sourcesUsed: 0, stage: 'searching' });
         send('status', {
           message: provider
@@ -457,7 +463,7 @@ export async function POST(request: NextRequest) {
           message: `Checking ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'} against live sources${claimsCapped ? ` (first ${MAX_PASTE_CLAIMS} claims only)` : ''}.`,
           sourcesUsed: 0,
         });
-        sendPipeline('searching', `Searching live sources for ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'}.`, { claimCount: checkable.length });
+        sendPipeline('searching', depth === 'quick' ? `Searching live sources for ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'}.` : `Searching live sources and hunting disconfirming evidence for ${checkable.length} factual ${checkable.length === 1 ? 'claim' : 'claims'}.`, { claimCount: checkable.length, detail: depth === 'quick' ? 'searching-live' : 'hunting-disconfirming' });
 
         // Search per claim, three claims at a time, sources merged globally.
         let verifiedSources: VerifiedSource[] = [];
@@ -472,7 +478,18 @@ export async function POST(request: NextRequest) {
             searchAndVerifySourcesWithStatus(
               [claim.text.slice(0, 180)],
               byoTavilyKey,
-              { depth, filters, maxSources: sourcesPerClaim, maxQueries: 1 }
+              {
+                depth, filters, maxSources: sourcesPerClaim, maxQueries: 1,
+                onProgress: (progress) => {
+                  if (progress.stage === 'reading') {
+                    sendPipeline('reading', progress.message, {
+                      candidates: progress.candidates,
+                      claimCount: checkable.length,
+                      detail: 'fetching-pages',
+                    });
+                  }
+                },
+              }
             ),
             depth === 'quick'
               ? Promise.resolve(null)
@@ -506,9 +523,9 @@ export async function POST(request: NextRequest) {
             ]);
           });
           sourcesUsed = verifiedSources.length;
-          sendPipeline('reading', `Fetched ${sourcesUsed} verified ${sourcesUsed === 1 ? 'source' : 'sources'} for ${Math.min(i + 3, checkable.length)} of ${checkable.length} claims so far.`, { claimCount: checkable.length });
+          sendPipeline('reading', `Fetched ${sourcesUsed} verified ${sourcesUsed === 1 ? 'source' : 'sources'} for ${Math.min(i + 3, checkable.length)} of ${checkable.length} claims so far.`, { claimCount: checkable.length, detail: 'fetching-pages' });
         }
-        sendPipeline('cross-checking', `Cross-checking ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} against ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
+        sendPipeline('cross-checking', `Tracing ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} to passages in ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length, detail: 'tracing-claims' });
 
         const assignCitations = () => {
           for (const claim of checkable) {
@@ -538,7 +555,7 @@ export async function POST(request: NextRequest) {
               message: `Deep second pass: searching again for ${weakClaims.length} unverified ${weakClaims.length === 1 ? 'claim' : 'claims'}.`,
               sourcesUsed,
             });
-            sendPipeline('searching', `Deep second pass: searching again for ${weakClaims.length} unverified ${weakClaims.length === 1 ? 'claim' : 'claims'}.`, { claimCount: weakClaims.length });
+            sendPipeline('searching', `Deep second pass: searching again for ${weakClaims.length} unverified ${weakClaims.length === 1 ? 'claim' : 'claims'}.`, { claimCount: weakClaims.length, detail: 'searching-live' });
             for (const claim of weakClaims) {
               const found = await searchAndVerifySources(
                 [`${claim.text.slice(0, 140)} official source`],
@@ -554,10 +571,11 @@ export async function POST(request: NextRequest) {
             }
             assignCitations();
             sourcesUsed = verifiedSources.length;
-            sendPipeline('cross-checking', `Cross-checking again against ${sourcesUsed} fetched sources after the deep second pass.`, { claimCount: checkable.length });
+            sendPipeline('cross-checking', `Tracing claims again against ${sourcesUsed} fetched sources after the deep second pass.`, { claimCount: checkable.length, detail: 'tracing-claims' });
           }
         }
 
+        sendPipeline('cross-checking', `Comparing ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} with cited passages and checking provenance.`, { claimCount: checkable.length, detail: 'comparing-sources' });
         const precisionEntailment = provider
           ? await judgePrecisionEntailment(provider, checkable.map((claim) => {
               const cited = claim.citations.map((n) => verifiedSources.find((src) => src.index === n)).filter((src): src is VerifiedSource => Boolean(src));
@@ -588,6 +606,7 @@ export async function POST(request: NextRequest) {
             } : {}),
           };
         });
+        sendPipeline('cross-checking', 'Checking numbers, units, dates, scope and exact quotes through deterministic gates.', { claimCount: checkable.length, detail: 'checking-numbers' });
         const precisionReport = buildVerificationReport(
           query,
           precisionClaims,
@@ -643,7 +662,7 @@ export async function POST(request: NextRequest) {
               `${String(idx + 1).padStart(2, '0')}. ${claim.text}${claim.citations.map((n) => ` [${n}]`).join('')}`
           ),
         ].join('\n');
-        sendPipeline('writing', `Writing the claim-by-claim verdict from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
+        sendPipeline('writing', `Building the claim-by-claim proof from ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length, detail: 'building-proof' });
         send('delta', { text: summary });
         sendPipeline('done', `Finished checking ${checkable.length} ${checkable.length === 1 ? 'claim' : 'claims'} with ${sourcesUsed} fetched ${sourcesUsed === 1 ? 'source' : 'sources'}.`, { claimCount: checkable.length });
         send('done', {

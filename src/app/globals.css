@@ -1472,21 +1472,19 @@ button { font-weight: 550; }
 .avatar-fox-exact .avatar-fox-wrap { z-index: 1; }
 .avatar-fox-exact .avatar-status-dot { z-index: 2; }
 
-/* Right panel: the whole fox, ears to paws and tail, inside one warm
-   circle only. No rectangle stage behind her. The avatar is padded
-   inside the disc so her animated pose stays within the circle, and
-   the avatar's own background disc is disabled to avoid a double ring.
-   Status text below carries the status dot, so no dot sits on her. */
+/* Right panel: Muse-size portrait circle, about 78px, name and
+   live icon status line under it. Whole fox inside one warm circle
+   only, no rectangle, no double ring, no dot on her. */
 .panel-fox-circle {
-  width: min(104px, 100%);
+  width: min(78px, 100%);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
   overflow: hidden;
-  border: 2px solid var(--fox-ring);
+  border: 1.5px solid var(--fox-ring);
   border-radius: 50%;
   background: var(--fox-disc);
-  box-shadow: 0 10px 28px rgb(90 50 20 / 0.18);
+  box-shadow: 0 6px 18px rgb(90 50 20 / 0.16);
 }
 .panel-fox-circle .avatar-fox-exact::before { content: none; }
 .panel-fox-circle .avatar-fox-exact img,
@@ -1498,7 +1496,11 @@ button { font-weight: 550; }
 .panel-fox-circle .avatar-verdict-ring { display: none; }
 @media (max-width: 1023px) {
   .panel-fox-circle {
-    width: min(96px, calc(100vw - 72px));
+    width: min(72px, calc(100vw - 72px));
+  }
+  .panel-fox-circle .fox-video-avatar {
+    width: 62px !important;
+    height: 62px !important;
   }
 }
 

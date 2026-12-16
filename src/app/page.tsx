@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Brain, Info, ChevronDown, CircleHelp, ClipboardPaste, Clock, Download, FileText, History, Keyboard, KeyRound, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, Search, ShieldCheck, SlidersHorizontal, Sun, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUpRight, BadgeCheck, Brain, Calculator, Info, ChevronDown, CircleAlert, CircleHelp, ClipboardPaste, Clock, Command, Download, Ear, FileText, GitCompareArrows, History, Keyboard, KeyRound, ListChecks, MessageCircleQuestion, MessagesSquare, Moon, PanelLeft, PanelRight, Plus, ScanSearch, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Sun, Trash2, Volume2, X } from 'lucide-react';
 import { AnswerView } from '@/components/AnswerView';
 import { AvatarStateSheet, AVATAR_LINES, type AvatarState } from '@/components/AletheiaAvatar';
 import { FoxVideoAvatar } from '@/components/FoxVideoAvatar';
@@ -1601,35 +1601,39 @@ export default function HomePage() {
     { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
     { plain: 'About Us', Icon: Info, action: () => { openAbout(); setMobileSidebarOpen(false); } },
   ];
-  const statusText = listening || avatarState === 'listening'
-    ? 'Listening'
-    : speaking
-      ? 'Speaking'
-      : avatarState === 'searching'
-        ? 'Searching sources'
-        : avatarState === 'checking'
-          ? 'Checking claims'
-          : avatarState === 'deep'
-            ? 'Digging deeper'
-            : foxHovered && (avatarState === 'idle' || avatarState === 'attentive')
-              ? 'Attentive'
-              : avatarState === 'attentive'
-                ? 'Attentive'
-                : avatarState === 'verified'
-                  ? 'Verified'
-                  : avatarState === 'weak'
-                    ? 'Partially proven'
-                    : avatarState === 'notfound'
-                      ? 'Unverifiable'
-                      : avatarState === 'premise'
-                        ? 'Premise corrected'
-                        : avatarState === 'error'
-                          ? 'That run broke'
-                          : systemState === 'THINKING'
-                            ? 'Thinking'
-                            : systemState === 'REPLYING'
-                              ? 'Replying'
-                              : 'Ready';
+  /* Live status under her name, Muse style: one icon, one plain
+     line, driven by the same real state as her movement. Research
+     labels come from the server pipeline detail emitted when that
+     exact work starts, never a timed script. */
+  const pipelineDetail = lastTurn && !lastTurnIsChat && lastTurn.status !== 'completed' && lastTurn.status !== 'error'
+    ? lastTurn.pipeline?.detail
+    : undefined;
+  const pipelineCounts = lastTurn?.pipeline;
+  const statusMeta = (() => {
+    if (listening || avatarState === 'listening') return { label: 'Listening', Icon: Ear, tone: 'var(--accent)', active: true };
+    if (speaking) return { label: 'Speaking', Icon: Volume2, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'rewriting-query') return { label: 'Rewriting query', Icon: Command, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'splitting-claims') return { label: 'Splitting claims', Icon: ListChecks, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'searching-live') return { label: `Searching live sources${pipelineCounts?.queryCount ? ` · ${pipelineCounts.queryCount} ${pipelineCounts.queryCount === 1 ? 'query' : 'queries'}` : ''}`, Icon: Search, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'fetching-pages') return { label: `Fetching pages${pipelineCounts?.candidates ? ` · ${pipelineCounts.sourcesUsed}/${pipelineCounts.candidates}` : ''}`, Icon: Download, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'hunting-disconfirming') return { label: 'Hunting disconfirming evidence', Icon: ShieldAlert, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'tracing-claims') return { label: `Tracing claims${pipelineCounts?.claimCount ? ` · ${pipelineCounts.claimCount}` : pipelineCounts?.sourcesUsed ? ` · ${pipelineCounts.sourcesUsed} sources` : ''}`, Icon: ScanSearch, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'comparing-sources') return { label: 'Comparing sources', Icon: GitCompareArrows, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'checking-numbers') return { label: 'Checking numbers', Icon: Calculator, tone: 'var(--accent)', active: true };
+    if (pipelineDetail === 'building-proof') return { label: 'Building proof', Icon: ShieldCheck, tone: 'var(--accent)', active: true };
+    if (avatarState === 'searching') return { label: 'Searching live sources', Icon: Search, tone: 'var(--accent)', active: true };
+    if (avatarState === 'checking' || avatarState === 'deep') return { label: 'Tracing claims', Icon: ScanSearch, tone: 'var(--accent)', active: true };
+    if (systemState === 'THINKING' || systemState === 'REPLYING') return { label: 'Thinking', Icon: Brain, tone: 'var(--accent)', active: true };
+    if (foxHovered && (avatarState === 'idle' || avatarState === 'attentive')) return { label: 'Attentive', Icon: Ear, tone: 'var(--accent)', active: false };
+    if (avatarState === 'attentive') return { label: 'Attentive', Icon: Ear, tone: 'var(--accent)', active: false };
+    if (avatarState === 'verified') return { label: 'Verified', Icon: BadgeCheck, tone: 'var(--verified)', active: false };
+    if (avatarState === 'weak') return { label: 'Partially proven', Icon: CircleAlert, tone: 'var(--warning)', active: false };
+    if (avatarState === 'notfound') return { label: 'Unverifiable', Icon: CircleHelp, tone: 'var(--warning)', active: false };
+    if (avatarState === 'premise') return { label: 'Premise corrected', Icon: ShieldCheck, tone: 'var(--accent)', active: false };
+    if (avatarState === 'error') return { label: 'That run broke', Icon: CircleAlert, tone: 'var(--danger)', active: false };
+    return { label: 'Ready', Icon: Sparkles, tone: 'var(--verified)', active: false };
+  })();
+  const statusText = statusMeta.label;
 
   /* Composer status: chat turns only ever say Thinking/Replying.
      Research stages come from real pipeline state, research only. */
@@ -2495,12 +2499,12 @@ export default function HomePage() {
           <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
             {/* Avatar fox movement variants inside one warm circle. */}
             <div className="panel-fox-circle">
-              <FoxVideoAvatar state={avatarState} size={92} onHoverChange={setFoxHovered} />
+              <FoxVideoAvatar state={avatarState} size={68} onHoverChange={setFoxHovered} />
             </div>
-            <h2 className="mt-2 text-[20px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] text-[var(--text-muted)]" aria-live="polite">
-              <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' && statusText !== 'Attentive' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : statusText === 'Attentive' ? 'var(--accent)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
-              {statusText}
+            <h2 className="mt-2.5 text-[19px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
+            <p className="mt-1 inline-flex min-h-[20px] max-w-full items-center justify-center gap-1.5 text-center text-[13.5px] leading-snug text-[var(--text-muted)]" aria-live="polite" data-fox-status={statusText}>
+              <statusMeta.Icon aria-hidden="true" className={`h-[15px] w-[15px] shrink-0 ${statusMeta.active ? 'state-tick' : ''}`} style={{ color: statusMeta.tone }} strokeWidth={2} />
+              <span>{statusText}</span>
             </p>
             <p className="mt-1 text-[13px] text-[var(--text-faint)]">Clever, calm, honest.</p>
           </div>

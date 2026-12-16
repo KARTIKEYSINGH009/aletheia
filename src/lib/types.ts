@@ -32,8 +32,21 @@ export type PipelineStage =
   | 'done'
   | 'error';
 
+/** Detailed live work, emitted only when that work actually starts. */
+export type PipelineDetail =
+  | 'rewriting-query'
+  | 'splitting-claims'
+  | 'searching-live'
+  | 'fetching-pages'
+  | 'hunting-disconfirming'
+  | 'tracing-claims'
+  | 'comparing-sources'
+  | 'checking-numbers'
+  | 'building-proof';
+
 export interface PipelineEvent {
   stage: PipelineStage;
+  detail?: PipelineDetail;
   message: string;
   queryCount: number;
   candidates: number;
