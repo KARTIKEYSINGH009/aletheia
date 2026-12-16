@@ -9,16 +9,15 @@ import { FOX_POSTER } from '@/lib/foxVideos/poster';
   avatar and re-encoded as alpha WebM (256px, green key removed,
   despilled) embedded in code chunks.
 
-  Movement wiring:
-    - Idle cycles gentle movements: idle -> waking -> idle ->
-      working -> idle -> making, so she is visibly alive at rest.
-    - Hovering her is attentive (waking), held while hovered, with
-      a visible scale lift, the waking clip restarted from frame 0,
-      and an "Attentive" status reported to the panel. Hover never
-      interrupts real work (audit, verified, speaking).
+  Movement wiring is state-driven only, never random:
+    - Normal chat/idle is the idea movement (making/bubble).
+    - Trace/research/search/check/deep is the laptop (working).
+    - Verified is milestone, speaking is making.
     - Typing is listening (waking), wired in page.tsx.
-    - Audit/search/check/deep is working, verified is milestone,
-      speaking is making.
+    - Unverifiable/weak/notfound/premise/error is waking tilt.
+    - Hover is only an attentive look: small lift + status text.
+      It never swaps clip or triggers a random pose, and never
+      interrupts the movement synced to the actual work.
 
   Transitions never ghost: there is exactly ONE video element.
   The old double-buffer crossfade overlapped two alpha foxes and
@@ -34,30 +33,19 @@ type FoxVariant = 'idle' | 'waking' | 'working' | 'making' | 'milestone';
 type Phase = 'bridge' | 'out' | 'pre-in' | 'in';
 
 const VARIANT_FOR: Record<AvatarState, FoxVariant> = {
-  idle: 'idle',
-  attentive: 'waking',
+  idle: 'making',
+  attentive: 'idle',
   listening: 'waking',
   searching: 'working',
   checking: 'working',
   deep: 'working',
   verified: 'milestone',
-  weak: 'working',
-  notfound: 'working',
-  premise: 'working',
-  error: 'working',
+  weak: 'waking',
+  notfound: 'waking',
+  premise: 'waking',
+  error: 'waking',
   speaking: 'making',
 };
-
-/* Idle movement cycle: [variant, hold ms]. Blink clip is only one
-   stop on the loop, never the whole show. */
-const IDLE_CYCLE: Array<[FoxVariant, number]> = [
-  ['idle', 4200],
-  ['waking', 5200],
-  ['idle', 3600],
-  ['working', 5600],
-  ['idle', 3600],
-  ['making', 5600],
-];
 
 const LOADERS: Record<FoxVariant, () => Promise<string>> = {
   idle: () => import('@/lib/foxVideos/idle').then((m) => m.FOX_VIDEO_IDLE),
@@ -102,7 +90,6 @@ export function FoxVideoAvatar({
   const [reduced, setReduced] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [visible, setVisible] = useState(true);
-  const [cycleIndex, setCycleIndex] = useState(0);
   const [current, setCurrent] = useState<CurrentClip | null>(null);
   const [phase, setPhase] = useState<Phase>('bridge');
   const [failed, setFailed] = useState(false);
@@ -113,15 +100,9 @@ export function FoxVideoAvatar({
   currentRef.current = current;
   phaseRef.current = phase;
 
-  /* What she should be doing right now. Hover beats the idle cycle
-     but never interrupts real work (audit, verified, speaking). */
-  const baseVariant = VARIANT_FOR[state];
-  const desired: FoxVariant =
-    state === 'idle'
-      ? hovered
-        ? 'waking'
-        : IDLE_CYCLE[cycleIndex][0]
-      : baseVariant;
+  /* Synced to chat work only. Hover deliberately does not change
+     the desired clip, so no random pose on hover. */
+  const desired: FoxVariant = VARIANT_FOR[state];
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -146,24 +127,6 @@ export function FoxVideoAvatar({
       else window.clearTimeout(idle as number);
     };
   }, [reduced]);
-
-  /* Idle cycle clock. Pauses while hovered (she holds attentive),
-     hidden, offscreen, or in any non-idle state. */
-  useEffect(() => {
-    if (reduced || state !== 'idle' || hovered || !visible) return;
-    const hold = IDLE_CYCLE[cycleIndex][1];
-    const timer = window.setTimeout(
-      () => setCycleIndex((i) => (i + 1) % IDLE_CYCLE.length),
-      hold,
-    );
-    return () => window.clearTimeout(timer);
-  }, [reduced, state, hovered, visible, cycleIndex]);
-
-  /* Leaving idle resets the cycle so she always returns to a calm
-     blink first, then starts moving again. */
-  useEffect(() => {
-    if (state !== 'idle') setCycleIndex(0);
-  }, [state]);
 
   /* Visibility: pause the clip and the cycle offscreen/tab-hidden. */
   useEffect(() => {
@@ -224,28 +187,13 @@ export function FoxVideoAvatar({
     return () => { cancelled = true; timers.forEach((t) => window.clearTimeout(t)); };
   }, [desired, reduced]);
 
-  /* Play/pause with visibility; hovered attentive plays a touch
-     faster so the reaction reads even mid-clip. */
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.playbackRate = hovered && state === 'idle' ? 1.15 : 1;
+    video.playbackRate = 1;
     if (visible && !reduced && phase === 'in') void video.play().catch(() => {});
     else if (!visible || reduced) video.pause();
-  }, [visible, reduced, phase, current, hovered, state]);
-
-  /* Hover reaction must be unmistakable even when the idle cycle
-     already happens to be on the waking clip: restart it from
-     frame 0 so she visibly perks up the moment the pointer lands.
-     The scale lift is in CSS via data-fox-hovered. */
-  useEffect(() => {
-    if (!hovered || state !== 'idle') return;
-    const video = videoRef.current;
-    if (video && currentRef.current?.variant === 'waking' && phaseRef.current === 'in') {
-      video.currentTime = 0;
-      void video.play().catch(() => {});
-    }
-  }, [hovered, state]);
+  }, [visible, reduced, phase, current]);
 
   const setHover = (next: boolean) => {
     setHovered(next);

@@ -1605,10 +1605,9 @@ button { font-weight: 550; }
   transform-origin: 50% 92%;
   transition: transform 240ms cubic-bezier(0.34, 1.45, 0.64, 1);
 }
-/* Hover reaction: she lifts and leans in, unmistakably attentive.
-   Paired with the waking clip restart and Attentive status text. */
+/* Hover: attentive look only, small lift. No clip swap, no pose. */
 .fox-video-avatar[data-fox-hovered='1'] {
-  transform: translateY(-3px) scale(1.07);
+  transform: translateY(-2px) scale(1.03);
 }
 .fox-video-poster,
 .fox-video {

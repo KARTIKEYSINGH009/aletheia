@@ -1495,7 +1495,7 @@ export default function HomePage() {
     /* Real work first: audit/search/check is the working movement,
        never the idle blink. */
     if (lastTurn && lastTurn.status !== 'completed' && lastTurn.status !== 'error') {
-      if (lastTurnIsChat) return 'checking';
+      if (lastTurnIsChat) return 'speaking'; /* normal chat: idea movement, not laptop */
       if (lastTurn.status === 'searching' || lastTurn.status === 'rewriting')
         return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'searching';
       if (lastTurn.status === 'reading' || lastTurn.status === 'streaming')
