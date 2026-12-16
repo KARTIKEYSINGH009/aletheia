@@ -25,27 +25,42 @@ import { FOX_POSTER } from '@/lib/foxVideos/poster';
   poster still: current clip fades out (110ms), poster shows alone
   as the bridge, poster fades out, then the new clip fades in.
   Two fox bodies are never on screen at the same time.
-  Reduced motion or video failure: static poster. Videos loop muted
-  inline, pause offscreen or when the tab hides.
+  Reduced motion or video failure: static poster. Clips play slower
+  than raw, hold a calm still gap of a few seconds, then repeat only
+  while the synced work continues. Verdicts play once and settle.
 */
 
 type FoxVariant = 'idle' | 'waking' | 'working' | 'making' | 'milestone';
-type Phase = 'bridge' | 'out' | 'pre-in' | 'in';
+type Phase = 'bridge' | 'out' | 'pre-in' | 'in' | 'rest';
 
-const VARIANT_FOR: Record<AvatarState, FoxVariant> = {
-  idle: 'making',
-  attentive: 'idle',
-  listening: 'waking',
-  searching: 'working',
-  checking: 'working',
-  deep: 'working',
-  verified: 'milestone',
-  weak: 'waking',
-  notfound: 'waking',
-  premise: 'waking',
-  error: 'waking',
-  speaking: 'making',
+interface Movement {
+  variant: FoxVariant;
+  /** Slower than the raw clip so she feels calm, not replayed. */
+  rate: number;
+  /** Calm still gap after one play before the movement repeats. */
+  restMs: number;
+  /** Verdict movements play once, then she settles to calm idle.
+      Work movements repeat only while that work is still running,
+      always with a rest gap. Nothing loops back-to-back. */
+  repeat: 'rest-loop' | 'once-settle';
+}
+
+const MOVEMENT_FOR: Record<AvatarState, Movement> = {
+  idle: { variant: 'making', rate: 0.78, restMs: 4500, repeat: 'rest-loop' },
+  attentive: { variant: 'idle', rate: 0.75, restMs: 5000, repeat: 'rest-loop' },
+  listening: { variant: 'waking', rate: 0.85, restMs: 3200, repeat: 'rest-loop' },
+  searching: { variant: 'working', rate: 0.82, restMs: 2600, repeat: 'rest-loop' },
+  checking: { variant: 'working', rate: 0.82, restMs: 2600, repeat: 'rest-loop' },
+  deep: { variant: 'working', rate: 0.8, restMs: 3000, repeat: 'rest-loop' },
+  verified: { variant: 'milestone', rate: 0.9, restMs: 1400, repeat: 'once-settle' },
+  weak: { variant: 'waking', rate: 0.85, restMs: 1400, repeat: 'once-settle' },
+  notfound: { variant: 'waking', rate: 0.85, restMs: 1400, repeat: 'once-settle' },
+  premise: { variant: 'waking', rate: 0.85, restMs: 1400, repeat: 'once-settle' },
+  error: { variant: 'waking', rate: 0.85, restMs: 1400, repeat: 'once-settle' },
+  speaking: { variant: 'making', rate: 0.8, restMs: 3000, repeat: 'rest-loop' },
 };
+
+const SETTLE: Movement = { variant: 'idle', rate: 0.75, restMs: 5000, repeat: 'rest-loop' };
 
 const LOADERS: Record<FoxVariant, () => Promise<string>> = {
   idle: () => import('@/lib/foxVideos/idle').then((m) => m.FOX_VIDEO_IDLE),
@@ -80,7 +95,7 @@ interface CurrentClip {
 
 export function FoxVideoAvatar({
   state,
-  size = 136,
+  size = 92,
   onHoverChange,
 }: {
   state: AvatarState;
@@ -97,12 +112,24 @@ export function FoxVideoAvatar({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentRef = useRef<CurrentClip | null>(null);
   const phaseRef = useRef<Phase>('bridge');
+  const stateRef = useRef<AvatarState>(state);
+  const visibleRef = useRef(true);
+  const restTimerRef = useRef<number | null>(null);
+  const playedForRef = useRef<string>('');
+  const [settled, setSettled] = useState(false);
+  const [plays, setPlays] = useState(0);
   currentRef.current = current;
   phaseRef.current = phase;
+  stateRef.current = state;
+  visibleRef.current = visible;
 
   /* Synced to chat work only. Hover deliberately does not change
      the desired clip, so no random pose on hover. */
-  const desired: FoxVariant = VARIANT_FOR[state];
+  const movement = settled ? SETTLE : MOVEMENT_FOR[state];
+  const desired: FoxVariant = movement.variant;
+
+  /* A new state always earns its own movement once. */
+  useEffect(() => { setSettled(false); }, [state]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -153,14 +180,19 @@ export function FoxVideoAvatar({
           -> in (new clip fades up over the bare disc) */
   useEffect(() => {
     if (reduced) return;
-    if (currentRef.current?.variant === desired && phaseRef.current === 'in') return;
+    const workGroup = (st: AvatarState) => st === 'searching' || st === 'checking' || st === 'deep';
+    const sameWork = workGroup(state) && workGroup(stateRef.current) && playedForRef.current !== '';
+    if (currentRef.current?.variant === desired && (phaseRef.current === 'in' || phaseRef.current === 'rest')
+      && (playedForRef.current === state || sameWork || settled)) return;
+    playedForRef.current = state;
+    if (restTimerRef.current) { window.clearTimeout(restTimerRef.current); restTimerRef.current = null; }
     let cancelled = false;
     const timers: number[] = [];
     const wait = (ms: number) =>
       new Promise<void>((resolve) => { timers.push(window.setTimeout(resolve, ms)); });
     const run = async () => {
       try {
-        if (currentRef.current && phaseRef.current === 'in') {
+        if (currentRef.current && (phaseRef.current === 'in' || phaseRef.current === 'rest')) {
           setPhase('out');
           await wait(125);
           if (cancelled) return;
@@ -175,7 +207,9 @@ export function FoxVideoAvatar({
         if (cancelled) return;
         const video = videoRef.current;
         if (video) {
+          video.playbackRate = movement.rate;
           video.currentTime = 0;
+          setPlays((n) => n + 1);
           void video.play().catch(() => {});
         }
         setPhase('in');
@@ -185,15 +219,44 @@ export function FoxVideoAvatar({
     };
     void run();
     return () => { cancelled = true; timers.forEach((t) => window.clearTimeout(t)); };
-  }, [desired, reduced]);
+  }, [desired, movement.rate, reduced, state, settled]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.playbackRate = 1;
-    if (visible && !reduced && phase === 'in') void video.play().catch(() => {});
+    video.playbackRate = movement.rate;
+    if (visible && !reduced && phase === 'in' && !video.ended) void video.play().catch(() => {});
     else if (!visible || reduced) video.pause();
-  }, [visible, reduced, phase, current]);
+  }, [visible, reduced, phase, current, movement.rate]);
+
+  /* One play, then a calm still gap. The last frame holds for a
+     few seconds; she never replays the same movement every second.
+     Verdicts settle to calm idle after their single play. */
+  const onEnded = () => {
+    const video = videoRef.current;
+    if (!video || reduced) return;
+    video.pause();
+    setPhase('rest');
+    const active = settled ? SETTLE : MOVEMENT_FOR[stateRef.current];
+    const schedule = (ms: number) => {
+      restTimerRef.current = window.setTimeout(() => {
+        restTimerRef.current = null;
+        if (!visibleRef.current) { schedule(1000); return; }
+        if (active.repeat === 'once-settle' && !settled) { setSettled(true); return; }
+        const v = videoRef.current;
+        if (!v) return;
+        setPhase('out');
+        window.setTimeout(() => {
+          v.playbackRate = active.rate;
+          v.currentTime = 0;
+          setPlays((n) => n + 1);
+          void v.play().catch(() => {});
+          setPhase('in');
+        }, 140);
+      }, ms);
+    };
+    schedule(active.restMs);
+  };
 
   const setHover = (next: boolean) => {
     setHovered(next);
@@ -215,6 +278,10 @@ export function FoxVideoAvatar({
       data-fox-state={state}
       data-fox-phase={phase}
       data-fox-hovered={hovered ? '1' : '0'}
+      data-fox-settled={settled ? '1' : '0'}
+      data-fox-plays={plays}
+      data-fox-rate={movement.rate}
+      data-fox-rest-ms={movement.restMs}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
     >
@@ -235,15 +302,15 @@ export function FoxVideoAvatar({
         <video
           ref={videoRef}
           className="fox-video"
-          style={{ opacity: phase === 'in' ? 1 : 0 }}
+          style={{ opacity: phase === 'in' || phase === 'rest' ? 1 : 0 }}
           src={current.src}
           autoPlay
-          loop
           muted
           playsInline
           preload="auto"
           aria-hidden="true"
           data-fox-layer={current.variant}
+          onEnded={onEnded}
           onError={() => { setFailed(true); setPhase('bridge'); }}
         />
       )}

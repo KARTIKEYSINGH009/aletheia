@@ -1509,6 +1509,15 @@ export default function HomePage() {
     if (lastTurn.status === 'error') return 'error';
     if (lastTurnIsChat) return 'idle';
     if (lastTurn.status === 'completed') {
+      /* Precision report is the real verdict: partial is weak,
+         unverifiable/refuted/conflicting is notfound, only all
+         supported earns the verified milestone. */
+      if (lastTurn.precisionReport && lastTurn.precisionReport.claims.length > 0) {
+        const verdicts = lastTurn.precisionReport.claims.map((c) => c.verdict);
+        if (verdicts.some((v) => v === 'REFUTED' || v === 'CONFLICTING_PRIMARIES' || v === 'UNVERIFIABLE')) return 'notfound';
+        if (verdicts.some((v) => v === 'PARTIAL_OVERCLAIM')) return 'weak';
+        return 'verified';
+      }
       if (lastTurn.kind === 'paste' && lastTurn.claims) {
         const checks = lastTurn.claims.filter((c) => c.checkable).map((c) =>
           (c.checkOverride ?? checkClaim(c.text, c.citations.map((n) => lastTurn.sources.find((src) => src.index === n)).filter(Boolean) as SourceItem[])));
@@ -1592,25 +1601,35 @@ export default function HomePage() {
     { plain: 'Proof', Icon: ShieldCheck, action: () => { openProof(); setMobileSidebarOpen(false); } },
     { plain: 'About Us', Icon: Info, action: () => { openAbout(); setMobileSidebarOpen(false); } },
   ];
-  const statusText = listening
+  const statusText = listening || avatarState === 'listening'
     ? 'Listening'
     : speaking
       ? 'Speaking'
-      : foxHovered && avatarState === 'idle'
-        ? 'Attentive'
-        : systemState === 'IDLE'
-        ? 'Ready'
-        : systemState === 'THINKING'
-          ? 'Thinking'
-          : systemState === 'REPLYING'
-            ? 'Replying'
-            : systemState === 'SEARCHING'
-              ? 'Searching sources'
-          : systemState === 'DEEP PASS'
+      : avatarState === 'searching'
+        ? 'Searching sources'
+        : avatarState === 'checking'
+          ? 'Checking claims'
+          : avatarState === 'deep'
             ? 'Digging deeper'
-            : systemState === 'FAULT'
-              ? 'That run broke'
-              : 'Checking claims';
+            : foxHovered && (avatarState === 'idle' || avatarState === 'attentive')
+              ? 'Attentive'
+              : avatarState === 'attentive'
+                ? 'Attentive'
+                : avatarState === 'verified'
+                  ? 'Verified'
+                  : avatarState === 'weak'
+                    ? 'Partially proven'
+                    : avatarState === 'notfound'
+                      ? 'Unverifiable'
+                      : avatarState === 'premise'
+                        ? 'Premise corrected'
+                        : avatarState === 'error'
+                          ? 'That run broke'
+                          : systemState === 'THINKING'
+                            ? 'Thinking'
+                            : systemState === 'REPLYING'
+                              ? 'Replying'
+                              : 'Ready';
 
   /* Composer status: chat turns only ever say Thinking/Replying.
      Research stages come from real pipeline state, research only. */
@@ -2476,9 +2495,9 @@ export default function HomePage() {
           <div className="flex flex-col items-center px-5 pt-2 pb-5 text-center">
             {/* Avatar fox movement variants inside one warm circle. */}
             <div className="panel-fox-circle">
-              <FoxVideoAvatar state={avatarState} size={148} onHoverChange={setFoxHovered} />
+              <FoxVideoAvatar state={avatarState} size={92} onHoverChange={setFoxHovered} />
             </div>
-            <h2 className="mt-3 text-[22px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
+            <h2 className="mt-2 text-[20px] leading-tight font-semibold tracking-[-0.02em]">Aletheia</h2>
             <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] text-[var(--text-muted)]" aria-live="polite">
               <span aria-hidden="true" className={`h-[7px] w-[7px] rounded-full ${systemState === 'IDLE' && statusText !== 'Attentive' ? '' : 'state-tick'}`} style={{ backgroundColor: systemState === 'FAULT' ? 'var(--danger)' : statusText === 'Attentive' ? 'var(--accent)' : systemState === 'IDLE' ? 'var(--verified)' : 'var(--accent)' }} />
               {statusText}

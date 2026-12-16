@@ -1478,7 +1478,7 @@ button { font-weight: 550; }
    the avatar's own background disc is disabled to avoid a double ring.
    Status text below carries the status dot, so no dot sits on her. */
 .panel-fox-circle {
-  width: min(168px, 100%);
+  width: min(104px, 100%);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -1498,7 +1498,7 @@ button { font-weight: 550; }
 .panel-fox-circle .avatar-verdict-ring { display: none; }
 @media (max-width: 1023px) {
   .panel-fox-circle {
-    width: min(156px, calc(100vw - 72px));
+    width: min(96px, calc(100vw - 72px));
   }
 }
 
