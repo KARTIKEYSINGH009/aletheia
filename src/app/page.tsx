@@ -695,6 +695,15 @@ export default function HomePage() {
   const setThreadsOpen = (next: boolean | ((v: boolean) => boolean)) => setActiveOverlay((prev) => { const open = typeof next === 'function' ? (next as (v:boolean)=>boolean)(prev === 'threads') : next; return open ? 'threads' : null; });
   const setMemoryOpen = (open: boolean) => setActiveOverlay(open ? 'memory' : null);
   const [askFocused, setAskFocused] = useState<boolean>(false);
+  /* Typing in the composer: she listens (waking movement) while
+     keys are landing, settles back shortly after they stop. */
+  const [typing, setTyping] = useState<boolean>(false);
+  const typingTimerRef = useRef<number | null>(null);
+  const noteTyping = useCallback(() => {
+    setTyping(true);
+    if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = window.setTimeout(() => setTyping(false), 1800);
+  }, []);
   const [showAvatarSheet, setShowAvatarSheet] = useState<boolean>(false);
   /* v4 agent presence: voice in/out, her spoken line, time-aware greeting. */
   const [voiceOn, setVoiceOn] = useState<boolean>(false);
@@ -1481,13 +1490,22 @@ export default function HomePage() {
   const avatarState: AvatarState = (() => {
     if (listening) return 'listening';
     if (speaking) return 'speaking';
-    if (!lastTurn) return askFocused ? 'attentive' : 'idle';
+    /* Real work first: audit/search/check is the working movement,
+       never the idle blink. */
+    if (lastTurn && lastTurn.status !== 'completed' && lastTurn.status !== 'error') {
+      if (lastTurnIsChat) return 'checking';
+      if (lastTurn.status === 'searching' || lastTurn.status === 'rewriting')
+        return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'searching';
+      if (lastTurn.status === 'reading' || lastTurn.status === 'streaming')
+        return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'checking';
+    }
+    /* Typing and focus always count, even after a completed turn:
+       typing is listening, focus is attentive. */
+    if (typing) return 'listening';
+    if (askFocused) return 'attentive';
+    if (!lastTurn) return 'idle';
     if (lastTurn.status === 'error') return 'error';
-    if (lastTurnIsChat) return lastTurn.status === 'completed' ? 'idle' : 'attentive';
-    if (lastTurn.status === 'searching' || lastTurn.status === 'rewriting')
-      return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'searching';
-    if (lastTurn.status === 'reading' || lastTurn.status === 'streaming')
-      return lastTurn.depth === 'deep' && lastTurn.statusNote ? 'deep' : 'checking';
+    if (lastTurnIsChat) return 'idle';
     if (lastTurn.status === 'completed') {
       if (lastTurn.kind === 'paste' && lastTurn.claims) {
         const checks = lastTurn.claims.filter((c) => c.checkable).map((c) =>
@@ -1708,7 +1726,7 @@ export default function HomePage() {
           </button>
         </div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(false); }}>
+      <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]" onFocus={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') setAskFocused(true); }} onBlur={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') { setAskFocused(false); setTyping(false); } }} onInput={(e) => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') noteTyping(); }}>
       <header className="header-bar sticky top-0 z-30 shrink-0">
         <div className="relative mx-auto flex h-[52px] w-full max-w-[1100px] items-center gap-3 px-4 md:px-6">
           {/* Status lives once, under the fox in the right panel.

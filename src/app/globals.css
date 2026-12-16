@@ -1614,3 +1614,11 @@ button { font-weight: 550; }
   pointer-events: none;
   user-select: none;
 }
+/* Movement swaps crossfade: incoming clip fades in over the old. */
+.fox-video {
+  transition: opacity 350ms ease;
+  will-change: opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fox-video { transition: none; }
+}
