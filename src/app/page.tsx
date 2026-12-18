@@ -1,7 +1,8 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, Calculator, Check, ChevronDown, CircleAlert, CircleHelp, ClipboardCopy, Command, Download, Ear, GitCompareArrows, History, Settings, ListChecks, Moon, Plus, ScanSearch, Search, ShieldAlert, ShieldCheck, Sparkles, Square, Sun, Volume2, VolumeX, X } from 'lucide-react';
+import { BadgeCheck, Calculator, Check, ChevronDown, CircleAlert, CircleHelp, ClipboardCopy, Command, Download, Ear, GitCompareArrows, History, Settings, ListChecks, Moon, Plus, ScanSearch, Search, ShieldAlert, ShieldCheck, Sparkles, Square, Sun, Volume2, VolumeX, X, Menu, PanelLeft, Mic, Folder, Pin, Clock3, Layers, FileText, Presentation, MessageSquareText, ArrowUp, ChevronRight } from 'lucide-react';
 import { FoxVideoAvatar } from '@/components/FoxVideoAvatar';
+import { FOX_TAIL_BG } from '@/lib/foxTailBg';
 import type { AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
 import { ModelPicker, type ProviderKeyStatus } from '@/components/ModelPicker';
@@ -35,12 +36,12 @@ const[selectedModel,setSelectedModel]=useState('free:auto');const[byoKeys,setByo
 const[byoTavilyKey,setByoTavilyKey]=useState('');const[cloudflareAccountId,setCloudflareAccountId]=useState('');
 const[hasFreeStack,setHasFreeStack]=useState<boolean|null>(null);const[hasSharedGroqKey,setHasSharedGroqKey]=useState<boolean|null>(null);
 const[drawer,setDrawer]=useState<'past'|'proof'|'expand'|null>(null);const[keysOpen,setKeysOpen]=useState(false);
-const[proofClaim,setProofClaim]=useState<AtomicClaimReport|null>(null);const[theme,setTheme]=useState<'light'|'dark'>('dark');
+const[proofClaim,setProofClaim]=useState<AtomicClaimReport|null>(null);const[theme,setTheme]=useState<'light'|'dark'>('light');
 const[voiceOn,setVoiceOn]=useState(false);const[speaking,setSpeaking]=useState(false);const[typing,setTyping]=useState(false);
 const[focused,setFocused]=useState(false);const[foxHovered,setFoxHovered]=useState(false);const[foxDetailOpen,setFoxDetailOpen]=useState(false);const[notice,setNotice]=useState<string|null>(null);
-const[askText,setAskText]=useState('');const[askReply,setAskReply]=useState('');const[askBusy,setAskBusy]=useState(false);
+const[sidebarOpen,setSidebarOpen]=useState(false);const[sectionsOpen,setSectionsOpen]=useState({pinned:true,recents:true,projects:true});const[askText,setAskText]=useState('');const[askReply,setAskReply]=useState('');const[askBusy,setAskBusy]=useState(false);
 const abortRef=useRef<AbortController|null>(null);const typingTimer=useRef<number|null>(null);const spokenRef=useRef<string|null>(null);
-useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)??'[]') as Thread[];if(Array.isArray(saved))setThreads(saved);setByoKeys(loadByoKeys());const tav=JSON.parse(localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY)??'""') as unknown;if(typeof tav==='string')setByoTavilyKey(tav);setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY)??'');setVoiceOn(localStorage.getItem('aletheia.voice.v1')==='on');}catch{}setStorageReady(true);setTheme(document.documentElement.dataset.theme==='light'?'light':'dark');
+useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)??'[]') as Thread[];if(Array.isArray(saved))setThreads(saved);setByoKeys(loadByoKeys());const tav=JSON.parse(localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY)??'""') as unknown;if(typeof tav==='string')setByoTavilyKey(tav);setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY)??'');setVoiceOn(localStorage.getItem('aletheia.voice.v1')==='on');}catch{}setStorageReady(true);setTheme(document.documentElement.dataset.theme==='dark'?'dark':'light');
 const params=new URLSearchParams(window.location.search);if(params.get('sample')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));}if(params.get('sample-running')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(true));setIsStreaming(true);}
 fetch('/api/models').then(r=>r.ok?r.json():null).then((data:ModelsConfigResponse|null)=>{if(!data?.models)return;setModels(data.models);setModelsKnown(true);setHasFreeStack(Boolean(data.freeProviders?.length));setHasSharedGroqKey(Boolean(data.hasSharedGroqKey??data.hasGroqKey));const savedModel=localStorage.getItem(MODEL_STORAGE_KEY);const opt=data.models.find(m=>m.id===savedModel);setSelectedModel(opt?.available&&savedModel?savedModel:data.defaultModel);}).catch(()=>{setHasFreeStack(false);setHasSharedGroqKey(false);});},[]);
 useEffect(()=>{if(storageReady)try{localStorage.setItem(STORAGE_KEY,JSON.stringify(threads.slice(0,40)));}catch{}},[threads,storageReady]);
@@ -116,23 +117,44 @@ const copyText=async(text:string,label:string)=>{try{await navigator.clipboard.w
 const newAudit=()=>{abortRef.current?.abort();setDraft('');setIsSampleDraft(false);setSplitPreview(null);setTurn(null);setNotice(null);setDrawer(null);window.scrollTo({top:0,behavior:'smooth'});};
 const toggleTheme=()=>{const next=theme==='dark'?'light':'dark';setTheme(next);document.documentElement.dataset.theme=next;try{localStorage.setItem('aletheia.theme.v1',next);}catch{}};
 const pastAudits=threads.flatMap(thread=>thread.turns.filter(t=>t.kind==='paste').map(t=>({thread,turn:t}))).slice(0,30);
-return(<div className="desk-shell">
-<header className="desk-topbar">
-<div className="desk-brand-wrap"><button type="button" className="desk-brand" onClick={newAudit} aria-label="Aletheia Pre-Send Audit home"><span className="desk-brand-name">Aletheia</span><span className="desk-brand-tag">Pre-Send Audit</span></button><button type="button" className="desk-top-fox" aria-expanded={foxDetailOpen} aria-label="Aletheia status detail" onClick={()=>setFoxDetailOpen(v=>!v)}><span className="desk-top-fox-stage"><FoxVideoAvatar state={avatarState} size={38} onHoverChange={setFoxHovered}/></span><span className="desk-top-fox-text"><strong>Aletheia</strong><span aria-live="polite"><StatusIcon aria-hidden="true"/> {statusMeta.label}</span></span></button>{(foxDetailOpen||foxHovered)&&<p className="desk-top-fox-detail">{foxDetail}</p>}</div>
-<nav className="desk-top-actions" aria-label="Desk actions">
-<button type="button" className="desk-btn" onClick={newAudit} aria-label="New audit"><Plus aria-hidden="true"/><span className="desk-top-label">New audit</span></button>
-<button type="button" className="desk-btn" onClick={()=>setDrawer('past')} aria-label="Past audits"><History aria-hidden="true"/><span className="desk-top-label">Past audits</span></button>
-<button type="button" className="desk-icon-btn" onClick={()=>setKeysOpen(true)} aria-label="Keys and settings"><Settings aria-hidden="true"/></button>
+return(<div className="desk-shell nexora-shell">
+<button type="button" className="nexora-mobile-bar" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(true)}><Menu aria-hidden="true"/><span>ALETHEIA</span><span className="nexora-mobile-status">{statusMeta.label}</span></button>
+{sidebarOpen&&<button type="button" className="nexora-scrim" aria-label="Close navigation" onClick={()=>setSidebarOpen(false)}/>}
+<aside className={`nexora-sidebar ${sidebarOpen?'is-open':''}`} aria-label="Aletheia navigation">
+<div className="nexora-side-head"><button type="button" className="nexora-wordmark" onClick={()=>{newAudit();setSidebarOpen(false);}}>ALETHEIA</button><button type="button" className="desk-icon-btn" aria-label="Close sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeft aria-hidden="true"/></button></div>
+<button type="button" className="nexora-new" onClick={()=>{newAudit();setSidebarOpen(false);}}><Plus aria-hidden="true"/> New audit</button>
+<nav className="nexora-nav" aria-label="Tools">
+<button type="button" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}><Mic aria-hidden="true"/> Voice <span>{voiceOn?'On':'Off'}</span></button>
+<button type="button" onClick={()=>{if(risky[0]){setProofClaim(risky[0]);setDrawer('proof');}else setNotice('Audit a draft first. Proof tools open on the riskiest line.');setSidebarOpen(false);}}><ShieldCheck aria-hidden="true"/> Proof tools</button>
+</nav>
+<div className="nexora-sections">
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.pinned} onClick={()=>setSectionsOpen(v=>({...v,pinned:!v.pinned}))}><Pin aria-hidden="true"/> Pinned audits {sectionsOpen.pinned?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+{sectionsOpen.pinned&&<button type="button" className="nexora-history-row" onClick={()=>{setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));setSidebarOpen(false);}}><strong>SAMPLE audit</strong><span>Risk feed preview</span></button>}</section>
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.recents} onClick={()=>setSectionsOpen(v=>({...v,recents:!v.recents}))}><Clock3 aria-hidden="true"/> Recents {sectionsOpen.recents?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+{sectionsOpen.recents&&(pastAudits.length?pastAudits.slice(0,6).map(({thread,turn:past})=><button key={past.id} type="button" className="nexora-history-row" onClick={()=>{setTurn(past);setDraft(past.query);setIsSampleDraft(false);setSplitPreview(null);setSidebarOpen(false);}}><strong>{thread.title.replace(/^Pre-send audit: /,'')}</strong><span>{relativeDate(past.createdAt)} · {past.precisionReport?.claims.length??0} claims</span></button>):<p className="nexora-empty">No past audits yet</p>)}</section>
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.projects} onClick={()=>setSectionsOpen(v=>({...v,projects:!v.projects}))}><Layers aria-hidden="true"/> Projects {sectionsOpen.projects?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+{sectionsOpen.projects&&<div className="nexora-projects">
+<button type="button" onClick={()=>setDrawer('past')}><FileText aria-hidden="true"/> Drafts <span>{pastAudits.length}</span></button>
+<button type="button" onClick={()=>setNotice('Decks folder is ready. Paste deck text to audit it here.')}><Presentation aria-hidden="true"/> Decks <span>0</span></button>
+<button type="button" onClick={()=>setNotice('Posts folder is ready. Paste post text to audit it here.')}><MessageSquareText aria-hidden="true"/> Posts <span>0</span></button>
+</div>}</section>
+</div>
+<div className="nexora-profile">
+<button type="button" className="nexora-profile-main" aria-expanded={foxDetailOpen} aria-label="Aletheia status detail" onClick={()=>setFoxDetailOpen(v=>!v)}><span className="nexora-fox"><FoxVideoAvatar state={avatarState} size={42} onHoverChange={setFoxHovered}/></span><span><strong>Aletheia</strong><small aria-live="polite"><StatusIcon aria-hidden="true"/> {statusMeta.label}</small></span></button>
+<button type="button" className="nexora-keys-pill" onClick={()=>setKeysOpen(true)}><Settings aria-hidden="true"/> Keys</button>
 <button type="button" className="desk-icon-btn" onClick={toggleTheme} aria-label={theme==='dark'?'Use light theme':'Use dark theme'}>{theme==='dark'?<Sun aria-hidden="true"/>:<Moon aria-hidden="true"/>}</button>
-</nav></header>
-<main className="desk-main">
+{(foxDetailOpen||foxHovered)&&<p className="nexora-fox-detail">{foxDetail}</p>}
+</div>
+</aside>
+<main className="desk-main"><div className="fox-theme-bg" aria-hidden="true"><img src={FOX_TAIL_BG} alt=""/></div>
 <section className="desk-work" aria-label="Pre-send audit workspace">
+<div className="nexora-hero">
 <p className="micro-label desk-eyebrow">Proof before your name goes on it</p>
 <h1 className="desk-headline">Check a draft before you put your name on it.</h1>
-<p className="desk-sub">Paste an AI draft, deck text, memo, post or assignment. Aletheia traces each claim to proof, shows exact lines that break, and gives safer lines you can defend.</p>
+<p className="desk-sub">Paste an AI draft, deck text, memo, post or assignment. Aletheia traces each claim to proof, shows exact lines that break, and gives safer lines you can defend.</p></div>
 <div className="desk-composer">
 <div className="desk-composer-head"><label htmlFor="draft-input">Draft to audit</label><span>{isSampleDraft?'SAMPLE draft':`${draft.trim().length} characters`}</span></div>
-<textarea id="draft-input" value={draft} rows={7} placeholder="Paste the draft you are about to send, publish or submit..." onChange={e=>{setDraft(e.target.value);setIsSampleDraft(false);setSplitPreview(null);noteTyping();}} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}/>
+<textarea id="draft-input" value={draft} rows={7} placeholder="Paste text you are about to send, publish or submit..." onChange={e=>{setDraft(e.target.value);setIsSampleDraft(false);setSplitPreview(null);noteTyping();}} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}/>
 <div className="desk-controls" aria-label="Audit controls">
 <div className="desk-segment" role="group" aria-label="Depth">{(['quick','checked','deep']as Depth[]).map(d=><button key={d} type="button" aria-pressed={depth===d} onClick={()=>setDepth(d)}>{d[0].toUpperCase()+d.slice(1)}</button>)}</div>
 <button type="button" className="desk-chip" aria-pressed={filters.officialOnly} onClick={()=>setFilters({...filters,officialOnly:!filters.officialOnly})}>Official only</button>
@@ -143,7 +165,7 @@ return(<div className="desk-shell">
 <div className="desk-composer-actions">
 <button type="button" className="desk-btn" onClick={()=>{setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setSplitPreview(null);setNotice('SAMPLE draft loaded. Split it, then audit it.');}}>Load sample</button>
 <button type="button" className="desk-btn" disabled={!draft.trim()||isStreaming} onClick={previewSplit}>Split &amp; preview claims</button>
-{isStreaming?<button type="button" className="desk-primary" onClick={()=>abortRef.current?.abort()}><Square aria-hidden="true"/> Stop audit</button>:<button type="button" className="desk-primary" disabled={!draft.trim()} onClick={()=>void submitAudit()}>Audit draft</button>}
+{isStreaming?<button type="button" className="desk-primary" onClick={()=>abortRef.current?.abort()}><Square aria-hidden="true"/> Stop audit</button>:<button type="button" className="desk-primary" disabled={!draft.trim()} onClick={()=>void submitAudit()}><ArrowUp aria-hidden="true"/> Audit</button>}
 </div>{notice&&<p className="desk-notice" role="status">{notice}</p>}</div>
 {splitPreview&&<section className="desk-split" aria-label="Claims preview">
 <div className="desk-section-head"><h2>Claims to trace</h2><span>{selectedClaims.size}/{splitPreview.length} selected</span></div>

@@ -49,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 /*
-  Cream-first fox den: a saved choice wins, otherwise light.
+  Warm cream paper workspace: a saved choice wins, otherwise light.
   Set before first paint so there is no flash of the wrong mode.
 */
 const themeInitScript = `(function(){try{var t=localStorage.getItem('aletheia.theme.v1');if(t!=='light'&&t!=='dark'){t='light';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='light';}})();`;
