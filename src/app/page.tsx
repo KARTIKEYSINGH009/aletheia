@@ -39,7 +39,7 @@ const[drawer,setDrawer]=useState<'past'|'proof'|'expand'|null>(null);const[keysO
 const[proofClaim,setProofClaim]=useState<AtomicClaimReport|null>(null);const[theme,setTheme]=useState<'light'|'dark'>('light');
 const[voiceOn,setVoiceOn]=useState(false);const[speaking,setSpeaking]=useState(false);const[typing,setTyping]=useState(false);
 const[focused,setFocused]=useState(false);const[foxHovered,setFoxHovered]=useState(false);const[foxDetailOpen,setFoxDetailOpen]=useState(false);const[notice,setNotice]=useState<string|null>(null);
-const[sidebarOpen,setSidebarOpen]=useState(false);const[sectionsOpen,setSectionsOpen]=useState({pinned:true,recents:true,projects:true});const[askText,setAskText]=useState('');const[askReply,setAskReply]=useState('');const[askBusy,setAskBusy]=useState(false);
+const[sidebarOpen,setSidebarOpen]=useState(false);const[sidebarCollapsed,setSidebarCollapsed]=useState(false);const toggleSidebar=()=>{if(window.innerWidth<=900)setSidebarOpen(v=>!v);else setSidebarCollapsed(v=>!v);};const[sectionsOpen,setSectionsOpen]=useState({pinned:true,recents:true,projects:true});const[askText,setAskText]=useState('');const[askReply,setAskReply]=useState('');const[askBusy,setAskBusy]=useState(false);
 const abortRef=useRef<AbortController|null>(null);const typingTimer=useRef<number|null>(null);const spokenRef=useRef<string|null>(null);
 useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)??'[]') as Thread[];if(Array.isArray(saved))setThreads(saved);setByoKeys(loadByoKeys());const tav=JSON.parse(localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY)??'""') as unknown;if(typeof tav==='string')setByoTavilyKey(tav);setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY)??'');setVoiceOn(localStorage.getItem('aletheia.voice.v1')==='on');}catch{}setStorageReady(true);setTheme(document.documentElement.dataset.theme==='dark'?'dark':'light');
 const params=new URLSearchParams(window.location.search);if(params.get('sample')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));}if(params.get('sample-running')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(true));setIsStreaming(true);}
@@ -117,31 +117,31 @@ const copyText=async(text:string,label:string)=>{try{await navigator.clipboard.w
 const newAudit=()=>{abortRef.current?.abort();setDraft('');setIsSampleDraft(false);setSplitPreview(null);setTurn(null);setNotice(null);setDrawer(null);window.scrollTo({top:0,behavior:'smooth'});};
 const toggleTheme=()=>{const next=theme==='dark'?'light':'dark';setTheme(next);document.documentElement.dataset.theme=next;try{localStorage.setItem('aletheia.theme.v1',next);}catch{}};
 const pastAudits=threads.flatMap(thread=>thread.turns.filter(t=>t.kind==='paste').map(t=>({thread,turn:t}))).slice(0,30);
-return(<div className="desk-shell nexora-shell">
+return(<div className={`desk-shell nexora-shell ${sidebarCollapsed?'is-collapsed':''}`}>
 <button type="button" className="nexora-mobile-bar" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(true)}><Menu aria-hidden="true"/><span>ALETHEIA</span><span className="nexora-mobile-status">{statusMeta.label}</span></button>
 {sidebarOpen&&<button type="button" className="nexora-scrim" aria-label="Close navigation" onClick={()=>setSidebarOpen(false)}/>}
-<aside className={`nexora-sidebar ${sidebarOpen?'is-open':''}`} aria-label="Aletheia navigation">
-<div className="nexora-side-head"><button type="button" className="nexora-wordmark" onClick={()=>{newAudit();setSidebarOpen(false);}}>ALETHEIA</button><button type="button" className="desk-icon-btn" aria-label="Close sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeft aria-hidden="true"/></button></div>
-<button type="button" className="nexora-new" onClick={()=>{newAudit();setSidebarOpen(false);}}><Plus aria-hidden="true"/> New audit</button>
+<aside className={`nexora-sidebar ${sidebarOpen?'is-open':''} ${sidebarCollapsed?'is-collapsed':''}`} aria-label="Aletheia navigation">
+<div className="nexora-side-head"><button type="button" className="nexora-wordmark" onClick={()=>{newAudit();setSidebarOpen(false);}}><span className="nexora-label">ALETHEIA</span></button><button type="button" className="desk-icon-btn" aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button></div>
+<button type="button" className="nexora-new" title="New audit" onClick={()=>{newAudit();setSidebarOpen(false);}}><Plus aria-hidden="true"/><span className="nexora-label">New audit</span></button>
 <nav className="nexora-nav" aria-label="Tools">
-<button type="button" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}><Mic aria-hidden="true"/> Voice <span>{voiceOn?'On':'Off'}</span></button>
-<button type="button" onClick={()=>{if(risky[0]){setProofClaim(risky[0]);setDrawer('proof');}else setNotice('Audit a draft first. Proof tools open on the riskiest line.');setSidebarOpen(false);}}><ShieldCheck aria-hidden="true"/> Proof tools</button>
+<button type="button" title="Voice" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}><Mic aria-hidden="true"/><span className="nexora-label">Voice</span> <span className="nexora-state">{voiceOn?'On':'Off'}</span></button>
+<button type="button" title="Proof tools" onClick={()=>{if(risky[0]){setProofClaim(risky[0]);setDrawer('proof');}else setNotice('Audit a draft first. Proof tools open on the riskiest line.');setSidebarOpen(false);}}><ShieldCheck aria-hidden="true"/><span className="nexora-label">Proof tools</span></button>
 </nav>
 <div className="nexora-sections">
-<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.pinned} onClick={()=>setSectionsOpen(v=>({...v,pinned:!v.pinned}))}><Pin aria-hidden="true"/> Pinned audits {sectionsOpen.pinned?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.pinned} title="Pinned audits" onClick={()=>setSectionsOpen(v=>({...v,pinned:!v.pinned}))}><Pin aria-hidden="true"/><span className="nexora-label">Pinned audits</span> {sectionsOpen.pinned?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
 {sectionsOpen.pinned&&<button type="button" className="nexora-history-row" onClick={()=>{setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));setSidebarOpen(false);}}><strong>SAMPLE audit</strong><span>Risk feed preview</span></button>}</section>
-<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.recents} onClick={()=>setSectionsOpen(v=>({...v,recents:!v.recents}))}><Clock3 aria-hidden="true"/> Recents {sectionsOpen.recents?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.recents} title="Recents" onClick={()=>setSectionsOpen(v=>({...v,recents:!v.recents}))}><Clock3 aria-hidden="true"/><span className="nexora-label">Recents</span> {sectionsOpen.recents?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
 {sectionsOpen.recents&&(pastAudits.length?pastAudits.slice(0,6).map(({thread,turn:past})=><button key={past.id} type="button" className="nexora-history-row" onClick={()=>{setTurn(past);setDraft(past.query);setIsSampleDraft(false);setSplitPreview(null);setSidebarOpen(false);}}><strong>{thread.title.replace(/^Pre-send audit: /,'')}</strong><span>{relativeDate(past.createdAt)} · {past.precisionReport?.claims.length??0} claims</span></button>):<p className="nexora-empty">No past audits yet</p>)}</section>
-<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.projects} onClick={()=>setSectionsOpen(v=>({...v,projects:!v.projects}))}><Layers aria-hidden="true"/> Projects {sectionsOpen.projects?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
+<section><button type="button" className="nexora-section-head" aria-expanded={sectionsOpen.projects} title="Projects" onClick={()=>setSectionsOpen(v=>({...v,projects:!v.projects}))}><Layers aria-hidden="true"/><span className="nexora-label">Projects</span> {sectionsOpen.projects?<ChevronDown aria-hidden="true"/>:<ChevronRight aria-hidden="true"/>}</button>
 {sectionsOpen.projects&&<div className="nexora-projects">
-<button type="button" onClick={()=>setDrawer('past')}><FileText aria-hidden="true"/> Drafts <span>{pastAudits.length}</span></button>
-<button type="button" onClick={()=>setNotice('Decks folder is ready. Paste deck text to audit it here.')}><Presentation aria-hidden="true"/> Decks <span>0</span></button>
-<button type="button" onClick={()=>setNotice('Posts folder is ready. Paste post text to audit it here.')}><MessageSquareText aria-hidden="true"/> Posts <span>0</span></button>
+<button type="button" title="Drafts" onClick={()=>setDrawer('past')}><FileText aria-hidden="true"/><span className="nexora-label">Drafts</span> <span className="nexora-state">{pastAudits.length}</span></button>
+<button type="button" title="Decks" onClick={()=>setNotice('Decks folder is ready. Paste deck text to audit it here.')}><Presentation aria-hidden="true"/><span className="nexora-label">Decks</span> <span className="nexora-state">0</span></button>
+<button type="button" title="Posts" onClick={()=>setNotice('Posts folder is ready. Paste post text to audit it here.')}><MessageSquareText aria-hidden="true"/><span className="nexora-label">Posts</span> <span className="nexora-state">0</span></button>
 </div>}</section>
 </div>
 <div className="nexora-profile">
 <button type="button" className="nexora-profile-main" aria-expanded={foxDetailOpen} aria-label="Aletheia status detail" onClick={()=>setFoxDetailOpen(v=>!v)}><span className="nexora-fox"><FoxVideoAvatar state={avatarState} size={42} onHoverChange={setFoxHovered}/></span><span><strong>Aletheia</strong><small aria-live="polite"><StatusIcon aria-hidden="true"/> {statusMeta.label}</small></span></button>
-<button type="button" className="nexora-keys-pill" onClick={()=>setKeysOpen(true)}><Settings aria-hidden="true"/> Keys</button>
+<button type="button" className="nexora-keys-pill" title="Keys" onClick={()=>setKeysOpen(true)}><Settings aria-hidden="true"/><span className="nexora-label">Keys</span></button>
 <button type="button" className="desk-icon-btn" onClick={toggleTheme} aria-label={theme==='dark'?'Use light theme':'Use dark theme'}>{theme==='dark'?<Sun aria-hidden="true"/>:<Moon aria-hidden="true"/>}</button>
 {(foxDetailOpen||foxHovered)&&<p className="nexora-fox-detail">{foxDetail}</p>}
 </div>
@@ -160,7 +160,7 @@ return(<div className="desk-shell nexora-shell">
 <button type="button" className="desk-chip" aria-pressed={filters.officialOnly} onClick={()=>setFilters({...filters,officialOnly:!filters.officialOnly})}>Official only</button>
 <button type="button" className="desk-chip" aria-pressed={filters.pastYear} onClick={()=>setFilters({...filters,pastYear:!filters.pastYear})}>Past year</button>
 <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={id=>{setSelectedModel(id);try{localStorage.setItem(MODEL_STORAGE_KEY,id);}catch{}}} disabled={isStreaming} providerKeyStatus={providerKeyStatus} availabilityKnown={modelsKnown}/>
-<button type="button" className="desk-chip" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}>{voiceOn?<Volume2 aria-hidden="true"/>:<VolumeX aria-hidden="true"/>} Voice</button>
+<button type="button" className="desk-chip" title="Voice" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}>{voiceOn?<Volume2 aria-hidden="true"/>:<VolumeX aria-hidden="true"/>} Voice</button>
 </div>
 <div className="desk-composer-actions">
 <button type="button" className="desk-btn" onClick={()=>{setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setSplitPreview(null);setNotice('SAMPLE draft loaded. Split it, then audit it.');}}>Load sample</button>
@@ -179,15 +179,17 @@ return(<div className="desk-shell nexora-shell">
 {turn?.status==='completed'&&claims.length>0&&<section className="desk-results" aria-label="Audit verdicts">
 <div className="desk-summary"><div><p className="micro-label">{turn.id==='sample-turn'?'SAMPLE verdict':'Verdict'}</p>
 <h2>{risky.length?`${risky.length} line${risky.length===1?'':'s'} need work before sending`:'Every checked line holds up'}</h2>
-<div className="desk-summary-pills" aria-label="Verdict summary"><span>{counts.refuted} Refuted</span><span>{counts.unverifiable} Unverifiable</span><span>{counts.partial} Partial</span><span>{counts.supported} Supported</span></div></div></div>
+<div className="desk-summary-pills" aria-label="Verdict summary"><span>{counts.refuted} refuted</span><span>{counts.unverifiable} unverifiable</span><span>{counts.partial} partial</span><span>{counts.supported} supported</span></div><p className="desk-summary-note">Fix refuted first. Unverifiable lines have no primary proof, remove or verify them. Partial lines need the safer wording.</p></div></div>
 {risky.map(claim=>{const breakpoint=claim.gate_results.find(g=>g.status==='VETO')??claim.gate_results.find(g=>g.status==='WARN');return(
 <article key={claim.claim_id} className="desk-verdict-card">
 <div className="desk-verdict-head"><span className={`desk-verdict desk-verdict-${claim.verdict.toLowerCase()}`}>{PRECISION_VERDICT_LABELS[claim.verdict]}</span>
 <button type="button" className="desk-btn" onClick={()=>{setProofClaim(claim);setAskReply('');setDrawer('proof');}}>See proof</button></div>
 <p className="desk-claim-text"><HighlightedClaim claim={claim}/></p>
 <div className="desk-breakpoint"><span>Annotation · where proof breaks</span><p>{breakpoint?.detail??claim.resolution_action??'Proof does not carry this line as written.'}</p>{claim.unsupported_spans[0]&&<p className="desk-annotation-note">Marked span: “{claim.unsupported_spans[0].text}”</p>}</div>
-<div className="desk-safer"><span>Safer line</span><p>{saferLine(claim)}</p>
-<button type="button" className="desk-btn" onClick={()=>void copyText(saferLine(claim),'Safe line')}><Check aria-hidden="true"/> Copy safe line</button></div>
+{claim.support_ceiling_rewrite?<div className="desk-safer"><span>Safer line</span><p>{claim.support_ceiling_rewrite}</p>
+<button type="button" className="desk-btn" onClick={()=>void copyText(claim.support_ceiling_rewrite!,'Safe line')}><Check aria-hidden="true"/> Copy safe line</button></div>
+:<div className="desk-safer desk-safer-remove"><span>Action</span><p>No primary proof carries this line. Remove it before sending, or verify it against a primary source.</p>
+<button type="button" className="desk-btn" onClick={()=>{setDraft(buildCleanedDraft(draft||turn.query,[claim]));setNotice('Line removed from draft.');}}><Check aria-hidden="true"/> Remove line</button></div>}
 </article>);})}
 {supported.length>0&&<details className="desk-supported"><summary>{supported.length} claim{supported.length===1?' holds':'s hold'} up <ChevronDown aria-hidden="true"/></summary>
 {supported.map(claim=><div key={claim.claim_id} className="desk-supported-row"><BadgeCheck aria-hidden="true"/><p>{claim.claim_text}</p><button type="button" className="desk-btn" onClick={()=>{setProofClaim(claim);setDrawer('proof');}}>Proof</button></div>)}
