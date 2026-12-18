@@ -1,7 +1,8 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, Calculator, Check, ChevronDown, CircleAlert, CircleHelp, ClipboardCopy, Command, Download, Ear, GitCompareArrows, History, Settings, ListChecks, Moon, Plus, ScanSearch, Search, ShieldAlert, ShieldCheck, Sparkles, Square, Sun, Volume2, VolumeX, X, Menu, PanelLeft, Mic, Folder, Pin, Clock3, Layers, FileText, Presentation, MessageSquareText, ArrowUp, ChevronRight } from 'lucide-react';
+import { BadgeCheck, Calculator, Check, ChevronDown, CircleAlert, CircleHelp, ClipboardCopy, Command, Download, Ear, GitCompareArrows, History, Settings, ListChecks, Moon, Plus, ScanSearch, Search, ShieldAlert, ShieldCheck, Sparkles, Square, Sun, X, Menu, PanelLeft, Mic, Folder, Pin, Clock3, Layers, FileText, Presentation, MessageSquareText, ArrowUp, ChevronRight } from 'lucide-react';
 import { FoxVideoAvatar } from '@/components/FoxVideoAvatar';
+import { LiveVoicePanel } from '@/components/LiveVoicePanel';
 import { FOX_TAIL_BG } from '@/lib/foxTailBg';
 import type { AvatarState } from '@/components/AletheiaAvatar';
 import { ApiKeySettings } from '@/components/ApiKeySettings';
@@ -37,12 +38,12 @@ const[byoTavilyKey,setByoTavilyKey]=useState('');const[cloudflareAccountId,setCl
 const[hasFreeStack,setHasFreeStack]=useState<boolean|null>(null);const[hasSharedGroqKey,setHasSharedGroqKey]=useState<boolean|null>(null);
 const[drawer,setDrawer]=useState<'past'|'proof'|'expand'|null>(null);const[keysOpen,setKeysOpen]=useState(false);
 const[proofClaim,setProofClaim]=useState<AtomicClaimReport|null>(null);const[theme,setTheme]=useState<'light'|'dark'>('light');
-const[voiceOn,setVoiceOn]=useState(false);const[speaking,setSpeaking]=useState(false);const[typing,setTyping]=useState(false);
+const[voiceOpen,setVoiceOpen]=useState(false);const[voiceStatus,setVoiceStatus]=useState<'idle'|'connecting'|'listening'|'speaking'|'error'>('idle');const speaking=voiceStatus==='speaking';const[typing,setTyping]=useState(false);
 const[focused,setFocused]=useState(false);const[foxHovered,setFoxHovered]=useState(false);const[foxDetailOpen,setFoxDetailOpen]=useState(false);const[notice,setNotice]=useState<string|null>(null);
 const[sidebarOpen,setSidebarOpen]=useState(false);const[sidebarCollapsed,setSidebarCollapsed]=useState(false);const toggleSidebar=()=>{if(window.innerWidth<=900)setSidebarOpen(v=>!v);else setSidebarCollapsed(v=>!v);};const[sectionsOpen,setSectionsOpen]=useState({pinned:true,recents:true,projects:true});const[askText,setAskText]=useState('');const[askReply,setAskReply]=useState('');const[askBusy,setAskBusy]=useState(false);
-const abortRef=useRef<AbortController|null>(null);const typingTimer=useRef<number|null>(null);const spokenRef=useRef<string|null>(null);
-useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)??'[]') as Thread[];if(Array.isArray(saved))setThreads(saved);setByoKeys(loadByoKeys());const tav=JSON.parse(localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY)??'""') as unknown;if(typeof tav==='string')setByoTavilyKey(tav);setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY)??'');setVoiceOn(localStorage.getItem('aletheia.voice.v1')==='on');}catch{}setStorageReady(true);setTheme(document.documentElement.dataset.theme==='dark'?'dark':'light');
-const params=new URLSearchParams(window.location.search);if(params.get('sample')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));}if(params.get('sample-running')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(true));setIsStreaming(true);}
+const abortRef=useRef<AbortController|null>(null);const typingTimer=useRef<number|null>(null);
+useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)??'[]') as Thread[];if(Array.isArray(saved))setThreads(saved);setByoKeys(loadByoKeys());const tav=JSON.parse(localStorage.getItem(BYO_TAVILY_KEY_STORAGE_KEY)??'""') as unknown;if(typeof tav==='string')setByoTavilyKey(tav);setCloudflareAccountId(localStorage.getItem(CLOUDFLARE_ACCOUNT_STORAGE_KEY)??'');}catch{}setStorageReady(true);setTheme(document.documentElement.dataset.theme==='dark'?'dark':'light');
+const params=new URLSearchParams(window.location.search);if(params.get('voice')==='1')setVoiceOpen(true);if(params.get('sample')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(false));}if(params.get('sample-running')==='1'){setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setTurn(sampleTurn(true));setIsStreaming(true);}
 fetch('/api/models').then(r=>r.ok?r.json():null).then((data:ModelsConfigResponse|null)=>{if(!data?.models)return;setModels(data.models);setModelsKnown(true);setHasFreeStack(Boolean(data.freeProviders?.length));setHasSharedGroqKey(Boolean(data.hasSharedGroqKey??data.hasGroqKey));const savedModel=localStorage.getItem(MODEL_STORAGE_KEY);const opt=data.models.find(m=>m.id===savedModel);setSelectedModel(opt?.available&&savedModel?savedModel:data.defaultModel);}).catch(()=>{setHasFreeStack(false);setHasSharedGroqKey(false);});},[]);
 useEffect(()=>{if(storageReady)try{localStorage.setItem(STORAGE_KEY,JSON.stringify(threads.slice(0,40)));}catch{}},[threads,storageReady]);
 useEffect(()=>{if(storageReady)try{localStorage.setItem(BYO_KEYS_STORAGE_KEY,JSON.stringify(byoKeys));}catch{}},[byoKeys,storageReady]);
@@ -54,7 +55,7 @@ const providerKeyStatus=useMemo<Record<ByoProvider,ProviderKeyStatus>>(()=>{cons
 const claims=turn?.precisionReport?.claims??[];const ordered=useMemo(()=>riskOrderedClaims(claims),[claims]);
 const risky=ordered.filter(c=>c.verdict!=='SUPPORTED');const supported=ordered.filter(c=>c.verdict==='SUPPORTED');
 const counts=verdictCounts(claims);const running=Boolean(turn&&turn.status!=='completed'&&turn.status!=='error');
-const avatarState:AvatarState=(()=>{if(speaking)return'speaking';if(running)return turn?.pipeline?.stage==='reading'||turn?.status==='streaming'?'checking':depth==='deep'?'deep':'searching';if(typing)return'listening';if(focused)return'attentive';if(!turn)return'idle';if(turn.status==='error')return'error';if(claims.length){if(claims.some(c=>c.verdict==='REFUTED'||c.verdict==='CONFLICTING_PRIMARIES'||c.verdict==='UNVERIFIABLE'))return'notfound';if(claims.some(c=>c.verdict==='PARTIAL_OVERCLAIM'))return'weak';return'verified';}return'idle';})();
+const avatarState:AvatarState=(()=>{if(speaking)return'speaking';if(running)return turn?.pipeline?.stage==='reading'||turn?.status==='streaming'?'checking':depth==='deep'?'deep':'searching';if(voiceStatus==='listening'||voiceStatus==='connecting')return'listening';if(typing)return'listening';if(focused)return'attentive';if(!turn)return'idle';if(turn.status==='error')return'error';if(claims.length){if(claims.some(c=>c.verdict==='REFUTED'||c.verdict==='CONFLICTING_PRIMARIES'||c.verdict==='UNVERIFIABLE'))return'notfound';if(claims.some(c=>c.verdict==='PARTIAL_OVERCLAIM'))return'weak';return'verified';}return'idle';})();
 const statusMeta=(()=>{const detail=running?turn?.pipeline?.detail:undefined;
 if(detail==='splitting-claims')return{label:'Splitting claims',Icon:ListChecks};
 if(detail==='searching-live')return{label:`Searching live sources${turn?.pipeline?.queryCount?` · ${turn.pipeline.queryCount} queries`:''}`,Icon:Search};
@@ -65,7 +66,7 @@ if(detail==='comparing-sources')return{label:'Comparing sources',Icon:GitCompare
 if(detail==='checking-numbers')return{label:'Checking numbers',Icon:Calculator};
 if(detail==='building-proof')return{label:'Building proof',Icon:ShieldCheck};
 if(detail==='rewriting-query')return{label:'Rewriting query',Icon:Command};
-if(running)return{label:'Tracing proof',Icon:ScanSearch};if(speaking)return{label:'Speaking',Icon:Volume2};
+if(running)return{label:'Tracing proof',Icon:ScanSearch};if(speaking)return{label:'Speaking live',Icon:Mic};if(voiceStatus==='listening')return{label:'Listening live',Icon:Ear};
 if(typing)return{label:'Listening',Icon:Ear};if(foxHovered||focused)return{label:'Attentive',Icon:Ear};
 if(turn?.status==='error')return{label:'That run broke',Icon:CircleAlert};
 if(claims.length&&counts.refuted+counts.unverifiable>0)return{label:'Proof breaks found',Icon:CircleAlert};
@@ -75,7 +76,7 @@ const StatusIcon=statusMeta.Icon;
 const foxDetail=running?`Working now: ${statusMeta.label}. Her laptop movement is tied to this real pipeline step, never a timer.`:typing?'Listening while you type. She is reading the draft shape, not tracing proof yet.':claims.length?`Last audit: ${counts.refuted} refuted, ${counts.unverifiable} unverifiable, ${counts.partial} partial, ${counts.supported} supported.`:'Ready to inspect. Paste a draft and she traces each claim to exact proof.';
 const activitySteps=['Splitting claims','Searching live sources','Fetching pages','Hunting disconfirming evidence','Tracing claims','Checking numbers','Building proof'];
 const activityDone=turn?.status==='completed'?activitySteps.length:running?Math.max(0,activitySteps.findIndex(step=>statusMeta.label.startsWith(step.split(' ')[0]))):0;
-useEffect(()=>{if(!voiceOn||!turn||turn.status!=='completed'||spokenRef.current===turn.id||!claims.length)return;spokenRef.current=turn.id;try{const utter=new SpeechSynthesisUtterance(risky.length?`Audit done. ${risky.length} lines need work before you send this.`:'Audit done. Every checked line holds up.');utter.onstart=()=>setSpeaking(true);utter.onend=()=>setSpeaking(false);utter.onerror=()=>setSpeaking(false);window.speechSynthesis.cancel();window.speechSynthesis.speak(utter);}catch{setSpeaking(false);}},[voiceOn,turn,claims.length,risky.length]);
+
 const noteTyping=()=>{setTyping(true);if(typingTimer.current)window.clearTimeout(typingTimer.current);typingTimer.current=window.setTimeout(()=>setTyping(false),1800);};
 const previewSplit=()=>{const parts=splitDraftClaims(draft);setSplitPreview(parts);setSelectedClaims(new Set(parts.map((_,i)=>i)));setNotice(parts.length?`${parts.length} testable claims found. Untick lines not worth checking.`:'No testable claim found yet. Paste a draft with a number, date, citation or factual line.');};
 const submitAudit=useCallback(async()=>{
@@ -124,7 +125,7 @@ return(<div className={`desk-shell nexora-shell ${sidebarCollapsed?'is-collapsed
 <div className="nexora-side-head"><button type="button" className="nexora-wordmark" onClick={()=>{newAudit();setSidebarOpen(false);}}><span className="nexora-label">ALETHEIA</span></button><button type="button" className="desk-icon-btn" aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button></div>
 <button type="button" className="nexora-new" title="New audit" onClick={()=>{newAudit();setSidebarOpen(false);}}><Plus aria-hidden="true"/><span className="nexora-label">New audit</span></button>
 <nav className="nexora-nav" aria-label="Tools">
-<button type="button" title="Voice" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}><Mic aria-hidden="true"/><span className="nexora-label">Voice</span> <span className="nexora-state">{voiceOn?'On':'Off'}</span></button>
+<button type="button" title="Live voice" onClick={()=>setVoiceOpen(true)}><Mic aria-hidden="true"/><span className="nexora-label">Live voice</span> <span className="nexora-state">{voiceStatus==='idle'?'Talk':voiceStatus}</span></button>
 <button type="button" title="Proof tools" onClick={()=>{if(risky[0]){setProofClaim(risky[0]);setDrawer('proof');}else setNotice('Audit a draft first. Proof tools open on the riskiest line.');setSidebarOpen(false);}}><ShieldCheck aria-hidden="true"/><span className="nexora-label">Proof tools</span></button>
 </nav>
 <div className="nexora-sections">
@@ -160,7 +161,7 @@ return(<div className={`desk-shell nexora-shell ${sidebarCollapsed?'is-collapsed
 <button type="button" className="desk-chip" aria-pressed={filters.officialOnly} onClick={()=>setFilters({...filters,officialOnly:!filters.officialOnly})}>Official only</button>
 <button type="button" className="desk-chip" aria-pressed={filters.pastYear} onClick={()=>setFilters({...filters,pastYear:!filters.pastYear})}>Past year</button>
 <ModelPicker models={effectiveModels} selectedModel={selectedModel} onModelChange={id=>{setSelectedModel(id);try{localStorage.setItem(MODEL_STORAGE_KEY,id);}catch{}}} disabled={isStreaming} providerKeyStatus={providerKeyStatus} availabilityKnown={modelsKnown}/>
-<button type="button" className="desk-chip" title="Voice" aria-pressed={voiceOn} onClick={()=>{const next=!voiceOn;setVoiceOn(next);try{localStorage.setItem('aletheia.voice.v1',next?'on':'off');}catch{}if(!next){window.speechSynthesis?.cancel();setSpeaking(false);}}}>{voiceOn?<Volume2 aria-hidden="true"/>:<VolumeX aria-hidden="true"/>} Voice</button>
+<button type="button" className="desk-chip" title="Live voice" onClick={()=>setVoiceOpen(true)}><Mic aria-hidden="true"/> Live voice</button>
 </div>
 <div className="desk-composer-actions">
 <button type="button" className="desk-btn" onClick={()=>{setDraft(SAMPLE_DRAFT);setIsSampleDraft(true);setSplitPreview(null);setNotice('SAMPLE draft loaded. Split it, then audit it.');}}>Load sample</button>
@@ -198,7 +199,7 @@ return(<div className={`desk-shell nexora-shell ${sidebarCollapsed?'is-collapsed
 </section>}
 {turn?.status==='completed'&&claims.length===0&&<section className="desk-error"><h2>No claim verdict returned</h2><p>The run finished without precision claims. Try Checked depth, or paste a shorter draft with factual lines.</p></section>}
 </section>
-</main>
+</main><LiveVoicePanel open={voiceOpen} onClose={()=>setVoiceOpen(false)} onStatus={setVoiceStatus}/>
 {drawer&&<div className="desk-drawer-wrap" role="dialog" aria-modal="true" aria-label={drawer==='past'?'Past audits':drawer==='expand'?'Before and after draft':'Proof and ask'}>
 <button type="button" className="desk-scrim" aria-label="Close drawer" onClick={()=>setDrawer(null)}/>
 <aside className="desk-drawer"><div className="desk-drawer-head"><h2>{drawer==='past'?'Past audits':drawer==='expand'?'Before / after':'Proof & ask'}</h2>

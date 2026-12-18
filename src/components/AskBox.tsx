@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic, Square, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUp, Mic, Square } from 'lucide-react';
 
 /** Live fetching stage for the active turn, fed from real pipeline state
     by the parent (turn.status / sources.length / claims.length). */
@@ -283,22 +283,7 @@ export function AskBox({
           >
             <Mic className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
-          {onToggleVoice && (
-            <button
-              type="button"
-              onClick={onToggleVoice}
-              aria-pressed={voiceOn}
-              aria-label={voiceOn ? 'Turn spoken replies off' : 'Turn spoken replies on'}
-              title={voiceOn ? 'Spoken replies on. She reads her verdict aloud.' : 'Spoken replies off. Turn on and she reads her verdict aloud.'}
-              className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
-                voiceOn
-                  ? 'bg-[var(--accent-subtle)] text-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-              }`}
-            >
-              {voiceOn ? <Volume2 className="h-[18px] w-[18px]" aria-hidden="true" /> : <VolumeX className="h-[18px] w-[18px]" aria-hidden="true" />}
-            </button>
-          )}
+
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {isStreaming && onStop ? (

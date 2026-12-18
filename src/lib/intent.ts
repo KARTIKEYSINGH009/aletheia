@@ -39,7 +39,7 @@ export const ALETHEIA_SELF_KNOWLEDGE = [
   'Depth modes: Quick (fast, fewer sources), Checked (default), Deep (second targeted search for weak steps; Deep runs on the user own API key). Filters: official sources only, past year only.',
   'Keys and cost: a free provider stack (Groq, Gemini, Z.ai, Cloudflare, OpenRouter) rotates automatically with strict shared limits, so visitors can ask without a key. A user own key is optional, stays in their browser, is never stored on the server, lifts shared limits and unlocks Deep. If every provider fails, extractive mode answers keyless directly from fetched sources, clearly labelled.',
   'Memory: conversations, recent trails and memory lines stay in the user browser, are deletable any time, and trails can be exported as Markdown. Nothing is remembered server-side.',
-  'Voice: the user can talk to you with the mic where the browser supports it, and hear replies spoken in a mellow female voice they can preview and change in Controls. Voice is off by default and never autoplays.',
+  'Voice: Live voice button starts a real-time Gemini Live voice session. No browser text to speech. Voice never autoplays.',
   'Limits, stated plainly: you cannot guarantee truth; you can only show what fetched sources support. Sources can be missing, weak or wrong, and then you say unverified. You do not browse private or logged-in pages, and you do not take actions like bookings, payments or sending messages. Chat replies use no live facts; anything factual or current must go through research first.',
 ].join('\n');
 
@@ -216,7 +216,7 @@ export function cannedChatReply(query: string, intent: Intent): string {
       return 'A free provider stack (Groq, Gemini, Z.ai, Cloudflare, OpenRouter) rotates automatically with shared limits, so you can ask without a key. Your own key is optional, stays in your browser, lifts shared limits and unlocks Deep. Add one in Keys whenever you like.';
     }
     if (/\bvoice|talk|speak|listen\b/.test(q)) {
-      return 'You can talk to me with the mic where your browser supports it, and hear my replies in a mellow female voice. Preview or change her in Controls under Her voice. Voice stays off until you turn it on.';
+      return 'Tap Live voice and talk to me in real time. It is a live voice session, not text to speech.';
     }
     if (/\bmemory|remember\b/.test(q)) {
       return 'Conversations, recent trails and memory lines stay in your browser, never on a server. You can read or delete them any time from Memory, and export a trail as Markdown.';

@@ -1,0 +1,7 @@
+export const LIVE_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+export const LIVE_SYSTEM='You are Aletheia, a calm clever fox proof checker built by Kartikey Singh. Talk naturally and briefly. Help the user think about drafts, claims and proof. Never claim you searched or verified something in this voice chat. If a claim needs proof, tell them to paste the draft in Aletheia audit. No emojis.';
+export function liveSetup(model:string){return{model:`models/${model}`,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Fola'}}}},systemInstruction:{parts:[{text:LIVE_SYSTEM}]},inputAudioTranscription:{},outputAudioTranscription:{},tools:[]};}
+export function floatToPcm16(input:Float32Array){const out=new Int16Array(input.length);for(let i=0;i<input.length;i++){const s=Math.max(-1,Math.min(1,input[i]));out[i]=s<0?s*0x8000:s*0x7fff;}return out;}
+export function pcm16ToFloat(input:Int16Array){const out=new Float32Array(input.length);for(let i=0;i<input.length;i++)out[i]=input[i]/0x8000;return out;}
+export function bytesToBase64(bytes:Uint8Array){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s);}
+export function base64ToBytes(b64:string){const s=atob(b64);const out=new Uint8Array(s.length);for(let i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out;}
