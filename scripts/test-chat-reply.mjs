@@ -57,9 +57,9 @@ const agent = readFileSync(new URL('../src/lib/agent.ts', import.meta.url), 'utf
 ok('running chat line is Thinking', agent.includes("return turn.status === 'completed' || turn.status === 'error' ? 'One moment.' : 'Thinking...';"));
 const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
 const askBox = readFileSync(new URL('../src/components/AskBox.tsx', import.meta.url), 'utf8');
-ok('composer shows no status during chat', page.includes('? lastTurnIsChat\n      ? undefined'));
-ok('research SSE events guarded off chat turns', (page.match(/if \(turnIntent !== 'research'\) return;/g) ?? []).length >= 6);
-ok('header chat status Thinking/Replying', page.includes("'THINKING'") && page.includes("'REPLYING'"));
+ok('desk audit is paste only, chat scoped to proof drawer', page.includes("kind:'paste'") && page.includes('Ask about this proof'));
+ok('proof ask uses ask kind separately', page.includes("kind:'ask'"));
+ok('fox status follows real pipeline detail', page.includes('hunting-disconfirming') && page.includes('Tracing claims'));
 ok('askbox fallback is Thinking, not Searching', askBox.includes(": 'Thinking...'}") && !askBox.includes(": 'Searching live sources...'}"));
 
 console.log(`${pass} chat-reply tests passed.`);
