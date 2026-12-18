@@ -1,4 +1,4 @@
-const {floatToPcm16,pcm16ToFloat,liveSetup,LIVE_WS,mergeTranscriptChunk}=await import('../src/lib/liveVoice.ts');
+const {floatToPcm16,pcm16ToFloat,liveSetup,LIVE_WS,mergeTranscriptChunk,nextAudioStart,resampleFloat,concatFloat,applyEdgeFades,isNearBottom}=await import('../src/lib/liveVoice.ts');
 let pass=0;const ok=(n,c)=>{if(!c)throw new Error(n);pass++;console.log('ok',n)};
 ok('pcm16 extremes',floatToPcm16(new Float32Array([-1,0,1]))[0]===-32768&&floatToPcm16(new Float32Array([1]))[0]===32767);
 ok('pcm roundtrip',Math.abs(pcm16ToFloat(floatToPcm16(new Float32Array([0.5])))[0]-0.5)<0.001);
@@ -8,4 +8,20 @@ let para='';for(const c of ['hii','im fine','whats up in your mind','i can do it
 ok('chunks merge one para',para==='hii im fine whats up in your mind i can do it');
 ok('cumulative chunk no duplicate',mergeTranscriptChunk('hii im','hii im fine')==='hii im fine');
 ok('punctuation no space',mergeTranscriptChunk('hello',', friend')==='hello, friend');
+ok('gapless butt schedule',nextAudioStart(10,10.5)===10.5);
+ok('rebuffer only when drained',Math.abs(nextAudioStart(10,9.9)-10.18)<1e-9);
+ok('resample 48k to 16k length',resampleFloat(new Float32Array(480),48000,16000).length===160);
+ok('resample keeps endpoints',Math.abs(resampleFloat(new Float32Array([0,1]),48000,16000)[0])<1e-9);
+ok('concat chunks',concatFloat([new Float32Array([1,2]),new Float32Array([3])]).length===3);
+const faded=applyEdgeFades(new Float32Array(240).fill(1));
+ok('edge fades kill clicks',faded[0]===0&&faded[239]===0&&faded[120]===1);
+ok('near bottom pinned',isNearBottom(820,180,1000)===true);
+ok('scrolled up unpinned',isNearBottom(100,180,1000)===false);
 console.log(`\n${pass} live voice tests passed.`);
+const {latestSentence,voiceDisplayState}=await import('../src/lib/liveVoice.ts');
+ok('latest sentence only',latestSentence('First line here. This one checks out.')==='This one checks out.');
+ok('latest sentence no punctuation',latestSentence('still talking')==='still talking');
+ok('muted display state',voiceDisplayState('listening',true,false)==='muted');
+ok('paused beats muted',voiceDisplayState('speaking',true,true)==='paused');
+ok('speaking stays speaking when muted',voiceDisplayState('speaking',true,false)==='speaking');
+console.log('voice stage helpers passed');
